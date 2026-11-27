@@ -70,8 +70,22 @@
 		<h2 id="train-h">OLL and PLL training</h2>
 		<div class="row">
 			<div>
+				<p class="name">Grade Learn solves automatically</p>
+				<p class="muted desc">Takes the grade your time earns and moves straight to the next case. You can still change it or mark the solve wrong until the next solve.</p>
+			</div>
+			<label class="switch"><input type="checkbox" checked={settings.autoGrade} onchange={(e) => set({ autoGrade: e.currentTarget.checked })} /><span class="sr-only">Grade Learn solves automatically</span></label>
+		</div>
+		<div class="row">
+			<div>
+				<p class="name">Mix the PLL into OLL scrambles</p>
+				<p class="muted desc">Closer to a real solve, but scrambles grow from about 11 to about 15 moves.</p>
+			</div>
+			<label class="switch"><input type="checkbox" checked={settings.ollRandomPll} onchange={(e) => set({ ollRandomPll: e.currentTarget.checked })} /><span class="sr-only">Mix the PLL into OLL scrambles</span></label>
+		</div>
+		<div class="row">
+			<div>
 				<label class="name" for="oll-target">OLL target time</label>
-				<p class="muted desc">In Learn mode, faster than the target suggests Good, under 75% of it Easy.</p>
+				<p class="muted desc">In Learn mode, faster than the target earns Good, under 75% of it Easy.</p>
 			</div>
 			<div class="range">
 				<input id="oll-target" type="range" min="1000" max="8000" step="250" value={settings.ollTargetMs} oninput={(e) => set({ ollTargetMs: +e.currentTarget.value })} />

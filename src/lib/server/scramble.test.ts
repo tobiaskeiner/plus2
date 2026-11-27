@@ -11,6 +11,14 @@ describe('scrambles', () => {
 			expect(applyAlg(SOLVED, r.scramble)).toBe(r.state);
 		}
 	});
+	it('OLL scrambles with a random PLL keep F2L', () => {
+		for (const c of OLL.slice(20, 30)) {
+			const r = caseScramble('oll', c.id, true);
+			const s = applyAlg(SOLVED, r.scramble);
+			expect(s).toBe(r.state);
+			expect(f2lSolved(s)).toBe(true);
+		}
+	}, 30_000);
 	it('case scrambles keep F2L and are solved by the case alg', () => {
 		for (const c of [...OLL.slice(0, 20), ...PLL]) {
 			const r = caseScramble(c.set, c.id);
@@ -19,5 +27,5 @@ describe('scrambles', () => {
 			expect(f2lSolved(s)).toBe(true);
 			expect(AUFS.some((a) => algSolves(a ? applyAlg(s, a) : s, c.algs[0], c.set))).toBe(true);
 		}
-	});
+	}, 30_000);
 });

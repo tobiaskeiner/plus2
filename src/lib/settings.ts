@@ -13,6 +13,10 @@ export interface Settings {
 	showCase: boolean;
 	learnPool: 'all' | 'selected';
 	maxLearning: number;
+	/** Learn mode: apply the suggested grade without asking */
+	autoGrade: boolean;
+	/** OLL scrambles also mix the last-layer permutation (longer scrambles) */
+	ollRandomPll: boolean;
 	selected: { oll: string[]; pll: string[] };
 }
 
@@ -29,5 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	showCase: true,
 	learnPool: 'all',
 	maxLearning: 4,
+	autoGrade: true,
+	ollRandomPll: false,
 	selected: { oll: [], pll: [] }
 };

@@ -9,7 +9,7 @@ export const GET: RequestHandler = ({ url }) => {
 		const id = url.searchParams.get('case');
 		if (!id) error(400, 'case required');
 		try {
-			return json(caseScramble(type, id));
+			return json(caseScramble(type, id, url.searchParams.get('pll') === '1'));
 		} catch {
 			error(404, 'unknown case');
 		}

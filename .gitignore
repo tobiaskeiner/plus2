@@ -30,3 +30,4 @@ shots/
 # Private notes and source PDFs
 /.algs/
 /idea.md
+.vitest

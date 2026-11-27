@@ -33,7 +33,17 @@
 	let current = $state<{ c: AlgCase; scramble: string } | null>(null);
 	let loading = $state(false);
 	let peeked = $state(false);
-	let lastResult = $state<{ c: AlgCase; timeMs: number | null; suggested: Grade; graded: Grade | null } | null>(null);
+	interface LastResult {
+		c: AlgCase;
+		timeMs: number | null;
+		suggested: Grade;
+		graded: Grade | null;
+		/** card before this attempt, so a grade can be changed afterwards */
+		prevCard: Card | null;
+		/** resolves to the stored attempt's id */
+		attempt: Promise<number> | null;
+	}
+	let lastResult = $state<LastResult | null>(null);
 	let history = $state<{ c: AlgCase; timeMs: number | null }[]>([]);
 	let awaitingGrade = $state(false);
 	let lastId: string | null = null;
@@ -83,21 +93,22 @@
 		lastId = c.id;
 		loading = true;
 		try {
-			const r = await fetchScramble(set, c.id);
+			const r = await fetchScramble(set, c.id, settings.ollRandomPll);
 			current = { c, scramble: r.scramble };
 		} finally {
 			loading = false;
 		}
 	}
 
-	async function record(c: AlgCase, timeMs: number | null, grade: Grade | null) {
-		const res = await api.post<{ card: Card | null; stats: CaseStat | null }>(`/api/train/${set}`, {
+	async function record(c: AlgCase, timeMs: number | null, grade: Grade | null): Promise<number> {
+		const res = await api.post<{ id: number; card: Card | null; stats: CaseStat | null }>(`/api/train/${set}`, {
 			caseId: c.id,
 			mode,
 			timeMs,
 			grade
 		});
 		if (res.stats) stats = new Map(stats).set(c.id, res.stats);
+		return res.id;
 	}
 
 	function onstop(r: TimerResult) {
@@ -106,33 +117,66 @@
 		const timeMs = r.penalty === 'dnf' ? null : r.timeMs;
 		history = [{ c, timeMs }, ...history].slice(0, 12);
 		if (mode === 'learn') {
-			lastResult = { c, timeMs, suggested: suggestGrade(timeMs, target, peeked), graded: null };
-			awaitingGrade = true;
+			lastResult = { c, timeMs, suggested: suggestGrade(timeMs, target, peeked), graded: null, prevCard: null, attempt: null };
+			if (settings.autoGrade) grade(lastResult.suggested);
+			else awaitingGrade = true;
 		} else {
-			lastResult = { c, timeMs, suggested: 3, graded: null };
-			record(c, timeMs, null);
+			lastResult = { c, timeMs, suggested: 3, graded: null, prevCard: null, attempt: record(c, timeMs, null) };
 			next();
 		}
 	}
 
-	function grade(g: Grade) {
-		if (!lastResult || !awaitingGrade) return;
+	function grade(g: Grade, dnf = false) {
+		if (!lastResult || lastResult.attempt) return;
 		const c = lastResult.c;
+		if (dnf) setLastTime(null);
 		// optimistic local schedule; server stores the same
-		const card = schedule(cards.get(c.id) ?? newCard(c.id), g);
-		cards = new Map(cards).set(c.id, card);
-		lastResult = { ...lastResult, graded: g };
+		const prevCard = cards.get(c.id) ?? newCard(c.id);
+		cards = new Map(cards).set(c.id, schedule(prevCard, g));
+		lastResult.graded = g;
+		lastResult.prevCard = prevCard;
+		lastResult.attempt = record(c, lastResult.timeMs, g);
 		awaitingGrade = false;
-		record(c, lastResult.timeMs, g);
 		next();
 	}
+
+	function setLastTime(t: number | null) {
+		if (!lastResult) return;
+		lastResult.timeMs = t;
+		if (history[0]?.c === lastResult.c) history[0].timeMs = t;
+	}
+
+	/** Change the last, already stored attempt: drop its time and/or give it another grade. */
+	async function amend(patch: { dnf?: boolean; grade?: Grade }) {
+		const lr = lastResult;
+		if (!lr?.attempt) return;
+		if (patch.dnf) setLastTime(null);
+		if (patch.grade && lr.graded && lr.prevCard) {
+			cards = new Map(cards).set(lr.c.id, schedule(lr.prevCard, patch.grade));
+			lr.graded = patch.grade;
+		}
+		const id = await lr.attempt;
+		const res = await api.patch<{ stats: CaseStat | null }>(`/api/train/${set}`, { id, ...patch });
+		if (res.stats) stats = new Map(stats).set(lr.c.id, res.stats);
+	}
+
+	/** The solve went wrong: no time, and in Learn mode the case comes back soon. */
+	function markWrong() {
+		if (!lastResult) return;
+		if (awaitingGrade) grade(1, true);
+		else if (lastResult.attempt) amend(lastResult.graded ? { dnf: true, grade: 1 } : { dnf: true });
+	}
+	const canMarkWrong = $derived(
+		!!lastResult && (awaitingGrade || (!!lastResult.attempt && (lastResult.timeMs !== null || (!!lastResult.graded && lastResult.graded > 1))))
+	);
 
 	function dontKnow() {
 		if (!current || awaitingGrade) return;
 		const c = current.c;
 		history = [{ c, timeMs: null }, ...history].slice(0, 12);
-		lastResult = { c, timeMs: null, suggested: 1, graded: null };
-		awaitingGrade = true;
+		lastResult = { c, timeMs: null, suggested: 1, graded: null, prevCard: null, attempt: null };
+		if (settings.autoGrade) grade(1);
+		else awaitingGrade = true;
 	}
 
 	function setMode(m: Mode) {
@@ -159,12 +203,21 @@
 			const t = e.target as HTMLElement;
 			if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
 			if (document.documentElement.dataset.timing === 'true') return;
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			if (e.key.toLowerCase() === 'd' && canMarkWrong) {
+				markWrong();
+				return;
+			}
 			if (awaitingGrade) {
 				if (['1', '2', '3', '4'].includes(e.key)) grade(+e.key as Grade);
 				else if (e.code === 'Space' || e.key === 'Enter') {
 					e.preventDefault();
 					if (lastResult) grade(lastResult.suggested);
 				}
+				return;
+			}
+			if (mode === 'learn' && lastResult?.graded && ['1', '2', '3', '4'].includes(e.key) && +e.key !== lastResult.graded) {
+				amend({ grade: +e.key as Grade });
 				return;
 			}
 			if (mode === 'learn' && e.key.toLowerCase() === 'h') peeked = true;
@@ -256,10 +309,14 @@
 					inspection={false}
 					display={settings.timerDisplay}
 					enabled={!awaitingGrade && !!current && !loading}
-					shown={lastResult?.timeMs ?? null}
+					shown={lastResult ? (lastResult.timeMs ?? 0) : null}
 					shownPenalty={lastResult && lastResult.timeMs === null ? 'dnf' : 'none'}
 					{onstop}
 				/>
+
+				{#if canMarkWrong && !awaitingGrade}
+					<button class="btn btn--secondary btn--sm wrong wrong-inline" onclick={markWrong}>Solved it wrong · DNF</button>
+				{/if}
 
 				{#if mode === 'learn' && awaitingGrade && lastResult}
 					<div class="grade-inline panel">
@@ -269,6 +326,7 @@
 								<button class="btn btn--sm {g === lastResult.suggested ? 'btn--primary' : 'btn--secondary'}" onclick={() => grade(g)}>{GRADE_LABEL[g]}</button>
 							{/each}
 						</div>
+						<button class="btn btn--secondary btn--sm wrong" onclick={markWrong}>Solved it wrong · DNF</button>
 					</div>
 				{/if}
 			</section>
@@ -306,12 +364,25 @@
 										</button>
 									{/each}
 								</div>
+								<button class="btn btn--secondary btn--sm wrong" onclick={markWrong}>Solved it wrong · DNF <kbd>D</kbd></button>
 								<p class="label">Space accepts the highlighted grade</p>
 							{:else if lastResult.graded}
-								<p class="label">
-									Graded {GRADE_LABEL[lastResult.graded]}, {dueText(cards.get(lastResult.c.id))}
-								</p>
+								<div class="graded">
+									<p class="label">
+										{lastResult.timeMs === null && lastResult.graded === 1 ? 'Marked wrong' : `Graded ${GRADE_LABEL[lastResult.graded]}`}, {dueText(cards.get(lastResult.c.id))}
+									</p>
+									<div class="segmented regrade" role="group" aria-label="Change grade">
+										{#each [1, 2, 3, 4] as const as g (g)}
+											<button aria-pressed={lastResult.graded === g} onclick={() => lastResult?.graded !== g && amend({ grade: g })}>
+												{GRADE_LABEL[g]} <kbd>{g}</kbd>
+											</button>
+										{/each}
+									</div>
+								</div>
 							{/if}
+						{/if}
+						{#if canMarkWrong && !awaitingGrade}
+							<button class="btn btn--secondary btn--sm wrong" onclick={markWrong}>Solved it wrong · DNF <kbd>D</kbd></button>
 						{/if}
 					</div>
 				{:else}
@@ -463,6 +534,25 @@
 		color: inherit;
 		border-color: color-mix(in oklab, currentColor 40%, transparent);
 	}
+	.wrong {
+		justify-self: start;
+	}
+	.graded {
+		display: grid;
+		gap: var(--s-2);
+	}
+	.regrade {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+	}
+	.regrade button {
+		justify-content: center;
+		height: 44px;
+		padding: 0 var(--s-2);
+	}
+	.regrade kbd {
+		margin-left: 2px;
+	}
 	.recent {
 		padding: var(--s-4);
 	}
@@ -490,6 +580,11 @@
 		gap: var(--s-4);
 		justify-items: start;
 	}
+	.wrong-inline {
+		display: none;
+		width: fit-content;
+		margin: var(--s-3) auto 0;
+	}
 	.grade-inline {
 		display: none;
 		padding: var(--s-4);
@@ -501,6 +596,9 @@
 		}
 		.grade-inline {
 			display: grid;
+		}
+		.wrong-inline {
+			display: flex;
 		}
 	}
 	@media (max-width: 639px) {
