@@ -1,0 +1,17 @@
+services:
+  plus2:
+    build: .
+    image: plus2:latest
+    container_name: plus2
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - plus2-data:/data
+    environment:
+      # Public URL behind the Cloudflare tunnel (optional, recommended)
+      # ORIGIN: https://plus2.example.com
+      NODE_ENV: production
+
+volumes:
+  plus2-data:
