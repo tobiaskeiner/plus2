@@ -1,0 +1,205 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { DEFAULT_SETTINGS, type Settings } from '#lib/settings.ts';
+import type { Card } from '#lib/srs.ts';
+import type { Penalty } from '#lib/stats.ts';
+
+const dir = process.env.DATA_DIR ?? './data';
+mkdirSync(dir, { recursive: true });
+
+export const db = new DatabaseSync(join(dir, 'plus2.db'));
+db.exec(`
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS sessions (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS solves (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+	time_ms INTEGER NOT NULL,
+	penalty TEXT NOT NULL DEFAULT 'none',
+	scramble TEXT NOT NULL DEFAULT '',
+	comment TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS solves_session ON solves(session_id, created_at);
+CREATE TABLE IF NOT EXISTS settings (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cards (
+	set_name TEXT NOT NULL,
+	case_id TEXT NOT NULL,
+	ease REAL NOT NULL,
+	interval_min REAL NOT NULL,
+	due INTEGER NOT NULL,
+	reps INTEGER NOT NULL,
+	lapses INTEGER NOT NULL,
+	seen INTEGER NOT NULL,
+	PRIMARY KEY (set_name, case_id)
+);
+CREATE TABLE IF NOT EXISTS attempts (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	set_name TEXT NOT NULL,
+	case_id TEXT NOT NULL,
+	mode TEXT NOT NULL,
+	time_ms INTEGER,
+	grade INTEGER,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS attempts_case ON attempts(set_name, case_id);
+CREATE TABLE IF NOT EXISTS cross_attempts (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	face TEXT NOT NULL,
+	scramble TEXT NOT NULL,
+	optimal INTEGER NOT NULL,
+	time_ms INTEGER,
+	created_at INTEGER NOT NULL
+);
+`);
+
+// ---------- settings ----------
+export function getSettings(): Settings {
+	const row = db.prepare(`SELECT value FROM settings WHERE key = 'app'`).get() as { value: string } | undefined;
+	const stored = row ? JSON.parse(row.value) : {};
+	return { ...DEFAULT_SETTINGS, ...stored, selected: { ...DEFAULT_SETTINGS.selected, ...(stored.selected ?? {}) } };
+}
+export function saveSettings(patch: Partial<Settings>): Settings {
+	const next = { ...getSettings(), ...patch };
+	db.prepare(`INSERT INTO settings (key, value) VALUES ('app', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(
+		JSON.stringify(next)
+	);
+	return next;
+}
+
+// ---------- sessions & solves ----------
+export interface Session {
+	id: number;
+	name: string;
+	created_at: number;
+	count?: number;
+}
+export interface Solve {
+	id: number;
+	session_id: number;
+	time_ms: number;
+	penalty: Penalty;
+	scramble: string;
+	comment: string;
+	created_at: number;
+}
+
+export function listSessions(): Session[] {
+	const rows = db
+		.prepare(
+			`SELECT s.id, s.name, s.created_at, COUNT(v.id) AS count FROM sessions s
+			 LEFT JOIN solves v ON v.session_id = s.id GROUP BY s.id ORDER BY s.created_at ASC`
+		)
+		.all() as unknown as Session[];
+	if (!rows.length) {
+		createSession('Main');
+		return listSessions();
+	}
+	return rows;
+}
+export function createSession(name: string): Session {
+	const now = Date.now();
+	const r = db.prepare(`INSERT INTO sessions (name, created_at) VALUES (?, ?)`).run(name, now);
+	return { id: Number(r.lastInsertRowid), name, created_at: now, count: 0 };
+}
+export function renameSession(id: number, name: string) {
+	db.prepare(`UPDATE sessions SET name = ? WHERE id = ?`).run(name, id);
+}
+export function deleteSession(id: number) {
+	db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
+}
+export function listSolves(sessionId: number): Solve[] {
+	return db
+		.prepare(`SELECT * FROM solves WHERE session_id = ? ORDER BY created_at ASC, id ASC`)
+		.all(sessionId) as unknown as Solve[];
+}
+export function addSolve(s: Omit<Solve, 'id' | 'created_at' | 'comment'> & { created_at?: number }): Solve {
+	const created_at = s.created_at ?? Date.now();
+	const r = db
+		.prepare(`INSERT INTO solves (session_id, time_ms, penalty, scramble, created_at) VALUES (?, ?, ?, ?, ?)`)
+		.run(s.session_id, Math.round(s.time_ms), s.penalty, s.scramble, created_at);
+	return { ...s, id: Number(r.lastInsertRowid), comment: '', created_at };
+}
+export function updateSolve(id: number, patch: { penalty?: Penalty; comment?: string }) {
+	if (patch.penalty) db.prepare(`UPDATE solves SET penalty = ? WHERE id = ?`).run(patch.penalty, id);
+	if (patch.comment !== undefined) db.prepare(`UPDATE solves SET comment = ? WHERE id = ?`).run(patch.comment, id);
+}
+export function deleteSolve(id: number) {
+	db.prepare(`DELETE FROM solves WHERE id = ?`).run(id);
+}
+
+// ---------- training ----------
+export function getCards(set: string): Card[] {
+	return db
+		.prepare(`SELECT case_id, ease, interval_min, due, reps, lapses, seen FROM cards WHERE set_name = ?`)
+		.all(set) as unknown as Card[];
+}
+export function saveCard(set: string, c: Card) {
+	db.prepare(
+		`INSERT INTO cards (set_name, case_id, ease, interval_min, due, reps, lapses, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(set_name, case_id) DO UPDATE SET ease = excluded.ease, interval_min = excluded.interval_min,
+		 due = excluded.due, reps = excluded.reps, lapses = excluded.lapses, seen = excluded.seen`
+	).run(set, c.case_id, c.ease, c.interval_min, Math.round(c.due), c.reps, c.lapses, c.seen);
+}
+export function resetCards(set: string) {
+	db.prepare(`DELETE FROM cards WHERE set_name = ?`).run(set);
+}
+
+export interface CaseStat {
+	case_id: string;
+	count: number;
+	best: number | null;
+	avg: number | null;
+	recent: number | null; // mean of last 5
+}
+export function addAttempt(set: string, caseId: string, mode: string, timeMs: number | null, grade: number | null) {
+	db.prepare(`INSERT INTO attempts (set_name, case_id, mode, time_ms, grade, created_at) VALUES (?, ?, ?, ?, ?, ?)`).run(
+		set,
+		caseId,
+		mode,
+		timeMs === null ? null : Math.round(timeMs),
+		grade,
+		Date.now()
+	);
+}
+export function caseStats(set: string): CaseStat[] {
+	const rows = db
+		.prepare(
+			`SELECT case_id, COUNT(time_ms) AS count, MIN(time_ms) AS best, AVG(time_ms) AS avg FROM attempts
+			 WHERE set_name = ? GROUP BY case_id`
+		)
+		.all(set) as unknown as CaseStat[];
+	const recent = db.prepare(
+		`SELECT AVG(time_ms) AS r FROM (SELECT time_ms FROM attempts WHERE set_name = ? AND case_id = ? AND time_ms IS NOT NULL ORDER BY id DESC LIMIT 5)`
+	);
+	return rows.map((r) => ({ ...r, recent: (recent.get(set, r.case_id) as { r: number | null }).r }));
+}
+
+// ---------- cross ----------
+export interface CrossAttempt {
+	id: number;
+	face: string;
+	scramble: string;
+	optimal: number;
+	time_ms: number | null;
+	created_at: number;
+}
+export function addCrossAttempt(a: Omit<CrossAttempt, 'id' | 'created_at'>): CrossAttempt {
+	const created_at = Date.now();
+	const r = db
+		.prepare(`INSERT INTO cross_attempts (face, scramble, optimal, time_ms, created_at) VALUES (?, ?, ?, ?, ?)`)
+		.run(a.face, a.scramble, a.optimal, a.time_ms === null ? null : Math.round(a.time_ms), created_at);
+	return { ...a, id: Number(r.lastInsertRowid), created_at };
+}
+export function listCrossAttempts(limit = 50): CrossAttempt[] {
+	return db.prepare(`SELECT * FROM cross_attempts ORDER BY id DESC LIMIT ?`).all(limit) as unknown as CrossAttempt[];
+}

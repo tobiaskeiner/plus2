@@ -1,0 +1,105 @@
+<script lang="ts">
+	import { formatSolve, formatTime, rolling, effective, type Penalty } from '#lib/stats.ts';
+
+	interface Props {
+		solves: { id: number; time_ms: number; penalty: Penalty; comment?: string }[];
+		onopen: (index: number) => void;
+	}
+	let { solves, onopen }: Props = $props();
+
+	const ao5 = $derived(rolling(solves.map(effective), 5));
+	const best = $derived(Math.min(...solves.map(effective)));
+	const rows = $derived(solves.map((s, i) => ({ s, i, ao5: ao5[i] })).reverse());
+</script>
+
+<div class="panel list">
+	<div class="list__head label">
+		<span>#</span><span>Time</span><span>ao5</span>
+	</div>
+	{#if rows.length === 0}
+		<p class="empty muted">No solves in this session yet. Hold space to start your first one.</p>
+	{:else}
+		<ol reversed>
+			{#each rows as r (r.s.id)}
+				<li>
+					<button onclick={() => onopen(r.i)} aria-label="Solve {r.i + 1}: {formatSolve(r.s)}">
+						<span class="idx label tabular">{r.i + 1}</span>
+						<span class="mono tabular t" class:pb={effective(r.s) === best && r.s.penalty !== 'dnf'}>{formatSolve(r.s)}</span>
+						<span class="mono tabular a">{formatTime(r.ao5)}</span>
+					</button>
+				</li>
+			{/each}
+		</ol>
+	{/if}
+</div>
+
+<style>
+	.list {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		flex: 1;
+		overflow: hidden;
+	}
+	.list__head,
+	li button {
+		display: grid;
+		grid-template-columns: 48px 1fr 1fr;
+		align-items: center;
+		padding: 0 var(--s-4);
+	}
+	.list__head {
+		height: 36px;
+		border-bottom: 1px solid var(--line);
+	}
+	.list__head span:not(:first-child),
+	.t,
+	.a {
+		text-align: right;
+	}
+	ol {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		overflow-y: auto;
+		max-height: 420px;
+		overscroll-behavior: contain;
+	}
+	li + li {
+		border-top: 1px solid var(--line);
+	}
+	li button {
+		width: 100%;
+		min-height: 40px;
+		border: 0;
+		background: transparent;
+		color: var(--ink);
+		font: inherit;
+		font-size: 15px;
+		cursor: pointer;
+		text-align: left;
+		transition: background-color var(--m-out) var(--ease);
+	}
+	@media (hover: hover) {
+		li button:hover {
+			background: color-mix(in oklab, var(--ink) 5%, transparent);
+			transition-duration: var(--m-in);
+		}
+	}
+	.a {
+		color: var(--muted);
+	}
+	.pb {
+		color: var(--action);
+		font-weight: 600;
+	}
+	.empty {
+		padding: var(--s-5) var(--s-4);
+		font-size: 15px;
+	}
+	@media (max-width: 1023px) {
+		ol {
+			max-height: none;
+		}
+	}
+</style>
