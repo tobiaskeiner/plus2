@@ -62,6 +62,10 @@ CREATE TABLE IF NOT EXISTS cross_attempts (
 );
 `);
 
+// attempts.prev_card: the card before this attempt rescheduled it, so a grade can be amended
+if (!(db.prepare(`PRAGMA table_info(attempts)`).all() as { name: string }[]).some((c) => c.name === 'prev_card'))
+	db.exec(`ALTER TABLE attempts ADD COLUMN prev_card TEXT`);
+
 // ---------- settings ----------
 export function getSettings(): Settings {
 	const row = db.prepare(`SELECT value FROM settings WHERE key = 'app'`).get() as { value: string } | undefined;
@@ -161,15 +165,39 @@ export interface CaseStat {
 	avg: number | null;
 	recent: number | null; // mean of last 5
 }
-export function addAttempt(set: string, caseId: string, mode: string, timeMs: number | null, grade: number | null) {
-	db.prepare(`INSERT INTO attempts (set_name, case_id, mode, time_ms, grade, created_at) VALUES (?, ?, ?, ?, ?, ?)`).run(
-		set,
-		caseId,
-		mode,
-		timeMs === null ? null : Math.round(timeMs),
-		grade,
-		Date.now()
-	);
+export interface Attempt {
+	id: number;
+	set_name: string;
+	case_id: string;
+	mode: string;
+	time_ms: number | null;
+	grade: number | null;
+	prev_card: string | null;
+	created_at: number;
+}
+export function addAttempt(
+	set: string,
+	caseId: string,
+	mode: string,
+	timeMs: number | null,
+	grade: number | null,
+	prevCard: Card | null = null
+): number {
+	const r = db
+		.prepare(`INSERT INTO attempts (set_name, case_id, mode, time_ms, grade, prev_card, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+		.run(set, caseId, mode, timeMs === null ? null : Math.round(timeMs), grade, prevCard ? JSON.stringify(prevCard) : null, Date.now());
+	return Number(r.lastInsertRowid);
+}
+export function getAttempt(id: number): Attempt | undefined {
+	return db.prepare(`SELECT * FROM attempts WHERE id = ?`).get(id) as unknown as Attempt | undefined;
+}
+/** Id of the newest attempt for a case; only that one may be amended. */
+export function lastAttemptId(set: string, caseId: string): number | null {
+	const r = db.prepare(`SELECT MAX(id) AS id FROM attempts WHERE set_name = ? AND case_id = ?`).get(set, caseId) as { id: number | null };
+	return r.id;
+}
+export function updateAttempt(id: number, timeMs: number | null, grade: number | null) {
+	db.prepare(`UPDATE attempts SET time_ms = ?, grade = ? WHERE id = ?`).run(timeMs === null ? null : Math.round(timeMs), grade, id);
 }
 export function caseStats(set: string): CaseStat[] {
 	const rows = db

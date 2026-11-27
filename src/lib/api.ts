@@ -23,5 +23,7 @@ export interface ScrambleResult {
 	scramble: string;
 	state: string;
 }
-export const fetchScramble = (type = '333', caseId?: string) =>
-	api.get<ScrambleResult>(`/api/scramble?type=${type}${caseId ? `&case=${encodeURIComponent(caseId)}` : ''}`);
+export const fetchScramble = (type = '333', caseId?: string, randomPll = false) =>
+	api.get<ScrambleResult>(
+		`/api/scramble?type=${type}${caseId ? `&case=${encodeURIComponent(caseId)}` : ''}${randomPll ? '&pll=1' : ''}`
+	);
