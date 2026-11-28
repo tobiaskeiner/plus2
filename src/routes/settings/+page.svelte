@@ -2,6 +2,10 @@
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
 	import { COLOR_OF } from '#lib/cube/cross.ts';
 	import type { Face } from '#lib/cube/cube.ts';
+	import { invalidateAll } from '$app/navigation';
+	import { initSettings } from '#lib/state.svelte.ts';
+	import { countBackup, ImportError, parseImport, type ImportCounts, type ParsedImport } from '#lib/backup.ts';
+	import type { Settings } from '#lib/settings.ts';
 
 	const faces: (Face | 'all')[] = ['U', 'D', 'F', 'B', 'R', 'L', 'all'];
 	let saved = $state(false);
@@ -11,6 +15,83 @@
 		saved = true;
 		clearTimeout(t);
 		t = setTimeout(() => (saved = false), 1200);
+	}
+
+	// ---------- import ----------
+	type Picked = { file: string; parsed: ParsedImport; counts: ImportCounts };
+	let fileInput: HTMLInputElement;
+	let picked = $state<Picked | null>(null);
+	let mode = $state<'merge' | 'replace'>('merge');
+	let confirmReplace = $state(false);
+	let busy = $state(false);
+	let error = $state('');
+	let done = $state('');
+
+	const n = (v: number, one: string, many = one + 's') => `${v.toLocaleString()} ${v === 1 ? one : many}`;
+	function describe(c: ImportCounts) {
+		const parts = [];
+		if (c.sessions) parts.push(n(c.sessions, 'session'));
+		parts.push(n(c.solves, 'solve'));
+		if (c.attempts) parts.push(n(c.attempts, 'training attempt'));
+		if (c.cross_attempts) parts.push(n(c.cross_attempts, 'cross attempt'));
+		return parts.join(', ');
+	}
+
+	async function pick(e: Event & { currentTarget: HTMLInputElement }) {
+		const f = e.currentTarget.files?.[0];
+		e.currentTarget.value = '';
+		if (!f) return;
+		error = done = '';
+		picked = null;
+		mode = 'merge';
+		confirmReplace = false;
+		try {
+			const parsed = parseImport(JSON.parse(await f.text()));
+			picked = { file: f.name, parsed, counts: countBackup(parsed.backup) };
+		} catch (err) {
+			error = err instanceof ImportError ? err.message : `${f.name} is not a JSON file.`;
+		}
+	}
+
+	function cancel() {
+		picked = null;
+		confirmReplace = false;
+	}
+
+	async function runImport() {
+		if (!picked) return;
+		if (mode === 'replace' && !confirmReplace) {
+			confirmReplace = true;
+			return;
+		}
+		busy = true;
+		error = '';
+		try {
+			const res = await fetch('/api/import', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ mode, data: picked.parsed.backup })
+			});
+			if (!res.ok) {
+				const msg = res.status === 413 ? 'The file is larger than the server accepts. Raise BODY_SIZE_LIMIT.' : (await res.json().catch(() => null))?.message;
+				throw new Error(msg ?? `The import failed (${res.status}).`);
+			}
+			const r: { mode: string; added: ImportCounts; savedAs: string | null; settings: Settings } = await res.json();
+			initSettings(r.settings);
+			await invalidateAll();
+			done =
+				r.mode === 'replace'
+					? `Restored ${describe(r.added)}. Your old data is in backups/${r.savedAs}.`
+					: r.added.solves || r.added.attempts || r.added.cross_attempts
+						? `Added ${describe(r.added)}.`
+						: 'Nothing new: every solve in the file is already here.';
+			picked = null;
+			confirmReplace = false;
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'The import failed.';
+		} finally {
+			busy = false;
+		}
 	}
 </script>
 
@@ -140,6 +221,57 @@
 			</div>
 		</div>
 	</section>
+
+	<section class="group" aria-labelledby="data-h">
+		<h2 id="data-h">Your data</h2>
+		<div class="row">
+			<div>
+				<p class="name">Export a backup</p>
+				<p class="muted desc">Every session, solve, training attempt and setting in one JSON file.</p>
+			</div>
+			<a class="btn btn--secondary" href="/api/export" download data-sveltekit-reload>Download backup</a>
+		</div>
+		<div class="row">
+			<div>
+				<p class="name">Import a file</p>
+				<p class="muted desc">A plus2 backup, or a csTimer export (Export, then Export to file).</p>
+			</div>
+			<input bind:this={fileInput} type="file" accept=".json,.txt,application/json,text/plain" class="sr-only" tabindex="-1" aria-hidden="true" onchange={pick} />
+			<button class="btn btn--secondary" onclick={() => fileInput.click()} disabled={busy}>Choose file</button>
+		</div>
+
+		{#if picked}
+			<div class="import" aria-live="polite">
+				<div class="import-head">
+					<p class="name">{picked.file}</p>
+					<p class="muted desc">
+						{picked.parsed.source === 'cstimer' ? 'csTimer export' : 'plus2 backup'} with {describe(picked.counts)}.
+					</p>
+				</div>
+				{#if picked.parsed.source === 'plus2'}
+					<div class="segmented" role="group" aria-label="How to import">
+						<button aria-pressed={mode === 'merge'} onclick={() => ((mode = 'merge'), (confirmReplace = false))}>Add to my data</button>
+						<button aria-pressed={mode === 'replace'} onclick={() => (mode = 'replace')}>Replace everything</button>
+					</div>
+				{/if}
+				<p class="muted desc">
+					{#if mode === 'merge'}
+						Sessions with the same name are joined, and solves you already have are skipped. Your settings stay as they are.
+					{:else}
+						Deletes every session, solve, training attempt and setting here, then restores the backup. A copy of the current data is saved to the data folder first.
+					{/if}
+				</p>
+				<div class="actions">
+					<button class="btn btn--primary" class:danger={confirmReplace} onclick={runImport} disabled={busy}>
+						{busy ? 'Importing…' : mode === 'merge' ? `Import ${n(picked.counts.solves, 'solve')}` : confirmReplace ? 'Yes, replace my data' : 'Replace my data'}
+					</button>
+					<button class="btn btn--secondary" onclick={cancel} disabled={busy}>Cancel</button>
+				</div>
+			</div>
+		{/if}
+		{#if error}<p class="note note--error" role="alert">{error}</p>{/if}
+		{#if done}<p class="note" role="status">{done}</p>{/if}
+	</section>
 </div>
 
 <style>
@@ -188,6 +320,35 @@
 		width: 64px;
 		text-align: right;
 	}
+	.row > .btn {
+		flex: none;
+	}
+	.import {
+		display: grid;
+		gap: var(--s-4);
+		justify-items: start;
+		padding: var(--s-5) 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s-3);
+	}
+	.btn--primary.danger {
+		background: var(--p-hold);
+		color: #fff;
+	}
+	:global([data-theme='dark']) .btn--primary.danger {
+		color: var(--bg);
+	}
+	.note {
+		margin-top: var(--s-4);
+		font-size: 15px;
+	}
+	.note--error {
+		color: var(--p-hold);
+	}
 	select.input {
 		flex: none;
 		min-width: 180px;
@@ -201,6 +362,11 @@
 			width: 100%;
 		}
 		.range {
+			width: 100%;
+		}
+		.row > .btn,
+		.actions,
+		.actions .btn {
 			width: 100%;
 		}
 	}

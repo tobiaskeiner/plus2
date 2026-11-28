@@ -5,7 +5,8 @@ import { DEFAULT_SETTINGS, type Settings } from '#lib/settings.ts';
 import type { Card } from '#lib/srs.ts';
 import type { Penalty } from '#lib/stats.ts';
 
-const dir = process.env.DATA_DIR ?? './data';
+export const dataDir = process.env.DATA_DIR ?? './data';
+const dir = dataDir;
 mkdirSync(dir, { recursive: true });
 
 export const db = new DatabaseSync(join(dir, 'plus2.db'));

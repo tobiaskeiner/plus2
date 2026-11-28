@@ -52,8 +52,11 @@ The app is then available at <http://localhost:4730>. Data lives in the `plus2-d
 | `PORT`     | `3000`  | HTTP port inside the container |
 | `DATA_DIR` | `/data` | Directory that holds `plus2.db` |
 | `ORIGIN`   | –       | Public URL, e.g. `https://plus2.example.com` (recommended behind a reverse proxy or tunnel) |
+| `BODY_SIZE_LIMIT` | `64M` | Largest request the server accepts, which caps the size of an imported file |
 
-To back up your data, copy `plus2.db` out of the volume:
+To back up your data, use **Settings → Your data → Download backup**. It saves every session, solve, training attempt and setting as one JSON file. **Import a file** reads that file back, or a csTimer export (csTimer → Export → Export to file). You can add the file to what is there, skipping solves you already have, or replace everything with a plus2 backup. Before a replace, plus2 saves a copy of the current data to `DATA_DIR/backups/`.
+
+You can also copy the database itself out of the volume:
 
 ```sh
 docker cp plus2:/data/plus2.db .
