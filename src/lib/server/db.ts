@@ -164,6 +164,8 @@ export interface CaseStat {
 	best: number | null;
 	avg: number | null;
 	recent: number | null; // mean of last 5
+	/** newest attempts, oldest first, null for a DNF (up to 20) */
+	last: (number | null)[];
 }
 export interface Attempt {
 	id: number;
@@ -209,7 +211,26 @@ export function caseStats(set: string): CaseStat[] {
 	const recent = db.prepare(
 		`SELECT AVG(time_ms) AS r FROM (SELECT time_ms FROM attempts WHERE set_name = ? AND case_id = ? AND time_ms IS NOT NULL ORDER BY id DESC LIMIT 5)`
 	);
-	return rows.map((r) => ({ ...r, recent: (recent.get(set, r.case_id) as { r: number | null }).r }));
+	const last = db.prepare(`SELECT time_ms FROM attempts WHERE set_name = ? AND case_id = ? ORDER BY id DESC LIMIT 20`);
+	return rows.map((r) => ({
+		...r,
+		recent: (recent.get(set, r.case_id) as { r: number | null }).r,
+		last: (last.all(set, r.case_id) as { time_ms: number | null }[]).map((x) => x.time_ms).reverse()
+	}));
+}
+
+export interface AttemptRow {
+	case_id: string;
+	mode: string;
+	time_ms: number | null;
+	grade: number | null;
+	created_at: number;
+}
+/** Every attempt of a set, oldest first. */
+export function listAttempts(set: string): AttemptRow[] {
+	return db
+		.prepare(`SELECT case_id, mode, time_ms, grade, created_at FROM attempts WHERE set_name = ? ORDER BY id ASC`)
+		.all(set) as unknown as AttemptRow[];
 }
 
 // ---------- cross ----------

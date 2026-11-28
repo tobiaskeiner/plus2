@@ -119,7 +119,7 @@
 			<div class="train">
 				{#each ['oll', 'pll'] as const as set (set)}
 					{@const t = trainSummary(set)}
-					<a class="card is-linked train__card" href="/algs/{set}">
+					<a class="card is-linked train__card" href="/train/{set}/stats">
 						<div class="train__head">
 							<h3>{set.toUpperCase()}</h3>
 							<span class="mono">{formatTime(t.avg)}</span>
@@ -128,6 +128,7 @@
 						{#if t.slowest.length}
 							<p class="small">Slowest lately: {t.slowest.join(', ')}</p>
 						{/if}
+						<span class="link small">See {set.toUpperCase()} times and progress</span>
 					</a>
 				{/each}
 			</div>
@@ -204,6 +205,16 @@
 	}
 	.small {
 		font-size: 15px;
+	}
+	.train__card .link {
+		justify-self: start;
+	}
+	@media (hover: hover) {
+		.train__card:hover .link {
+			background-size:
+				100% 1px,
+				100% 1px;
+		}
 	}
 	@media (max-width: 1023px) {
 		.cols {

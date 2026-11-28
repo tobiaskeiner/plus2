@@ -4,12 +4,15 @@
 	import Timer, { type TimerResult } from '#lib/components/Timer.svelte';
 	import LastLayer from '#lib/components/LastLayer.svelte';
 	import CaseInfo from '#lib/components/CaseInfo.svelte';
+	import MasteryBar from '#lib/components/MasteryBar.svelte';
+	import Sparkline from '#lib/components/Sparkline.svelte';
+	import { recentVsPrev, runProgress, statusCounts } from '#lib/insights.ts';
 	import { api, fetchScramble } from '#lib/api.ts';
 	import { casesFor, findCase, type AlgCase } from '#lib/cube/algs.ts';
 	import { caseStateCached } from '#lib/cube/cases.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
 	import { formatTime } from '#lib/stats.ts';
-	import { GRADE_LABEL, newCard, pickNext, schedule, status, suggestGrade, type Card, type Grade } from '#lib/srs.ts';
+	import { GRADE_LABEL, newCard, pickNext, schedule, status, suggestGrade, type Card, type CardStatus, type Grade } from '#lib/srs.ts';
 	import type { PageProps } from './$types';
 
 	type Mode = 'random' | 'learn' | 'selected';
@@ -19,6 +22,7 @@
 		best: number | null;
 		avg: number | null;
 		recent: number | null;
+		last: (number | null)[];
 	}
 
 	let { data }: PageProps = $props();
@@ -47,6 +51,9 @@
 	let history = $state<{ c: AlgCase; timeMs: number | null }[]>([]);
 	let awaitingGrade = $state(false);
 	let lastId: string | null = null;
+	/** this run (since the page or mode was opened) */
+	let run = $state({ times: [] as number[], dnfs: 0 });
+	let runStart = $state.raw(new Map<string, CardStatus>());
 
 	const selected = $derived(settings.selected[set]);
 	const pool = $derived.by(() => {
@@ -74,6 +81,10 @@
 		}
 		return { n, l, r, due };
 	});
+	const mastery = $derived(statusCounts(pool.map((c) => c.id), cards));
+	const progress = $derived(runProgress(runStart, cards));
+	const runMean = $derived(run.times.length ? run.times.reduce((a, b) => a + b, 0) / run.times.length : null);
+	const statusLabel: Record<CardStatus, string> = { new: 'New', learning: 'Learning', review: 'Known' };
 
 	function chooseCase(): AlgCase | null {
 		const ids = pool.map((c) => c.id);
@@ -116,6 +127,8 @@
 		const c = current.c;
 		const timeMs = r.penalty === 'dnf' ? null : r.timeMs;
 		history = [{ c, timeMs }, ...history].slice(0, 12);
+		if (timeMs === null) run.dnfs++;
+		else run.times.push(timeMs);
 		if (mode === 'learn') {
 			lastResult = { c, timeMs, suggested: suggestGrade(timeMs, target, peeked), graded: null, prevCard: null, attempt: null };
 			if (settings.autoGrade) grade(lastResult.suggested);
@@ -142,6 +155,11 @@
 
 	function setLastTime(t: number | null) {
 		if (!lastResult) return;
+		if (t === null && lastResult.timeMs !== null) {
+			const i = run.times.lastIndexOf(lastResult.timeMs);
+			if (i >= 0) run.times.splice(i, 1);
+			run.dnfs++;
+		}
 		lastResult.timeMs = t;
 		if (history[0]?.c === lastResult.c) history[0].timeMs = t;
 	}
@@ -174,6 +192,7 @@
 		if (!current || awaitingGrade) return;
 		const c = current.c;
 		history = [{ c, timeMs: null }, ...history].slice(0, 12);
+		run.dnfs++;
 		lastResult = { c, timeMs: null, suggested: 1, graded: null, prevCard: null, attempt: null };
 		if (settings.autoGrade) grade(1);
 		else awaitingGrade = true;
@@ -194,6 +213,8 @@
 			lastResult = null;
 			history = [];
 			lastId = null;
+			run = { times: [], dnfs: 0 };
+			runStart = new Map([...cards].map(([id, c]) => [id, status(c)]));
 			next();
 		});
 	});
@@ -259,6 +280,7 @@
 				<a href={setMode('learn')} aria-current={mode === 'learn' ? 'page' : undefined}>Learn</a>
 				<a href={setMode('selected')} aria-current={mode === 'selected' ? 'page' : undefined}>Selected · {selected.length}</a>
 			</nav>
+			<a class="btn btn--secondary btn--sm" href="/train/{set}/stats">Times and progress</a>
 			<a class="btn btn--secondary btn--sm" href="/algs/{set}">All {set.toUpperCase()} cases</a>
 		</div>
 	</div>
@@ -333,11 +355,31 @@
 
 			<aside class="side fade-when-timing" aria-label="Result">
 				{#if mode === 'learn'}
-					<div class="counts panel" data-enter="3">
-						<div><span class="mono">{counts.n}</span><span class="label">New</span></div>
-						<div><span class="mono">{counts.l}</span><span class="label">Learning</span></div>
-						<div><span class="mono">{counts.r}</span><span class="label">Known</span></div>
-						<div><span class="mono">{counts.due}</span><span class="label">Due now</span></div>
+					<div class="progress panel" data-enter="3">
+						<div class="progress__head">
+							<p><span class="mono progress__n">{mastery.review}</span> <span class="muted">of {pool.length} known</span></p>
+							<span class="label">{counts.due ? `${counts.due} due now` : 'Nothing due'}</span>
+						</div>
+						<MasteryBar counts={mastery} />
+						<ul class="case-map" aria-label="Cases by status">
+							{#each pool as c (c.id)}
+								{@const st = status(cards.get(c.id))}
+								{@const rec = stats.get(c.id)?.recent}
+								<li
+									data-tone={st}
+									class:now={current?.c.id === c.id}
+									title="{c.name} · {statusLabel[st]}{rec ? ` · ${formatTime(rec)}` : ''}"
+								>
+									<span class="sr-only">{c.name}: {statusLabel[st]}</span>
+								</li>
+							{/each}
+						</ul>
+						<dl class="run">
+							<div><dt class="label">This run</dt><dd class="mono">{run.times.length + run.dnfs}</dd></div>
+							<div><dt class="label">Mean</dt><dd class="mono">{formatTime(runMean)}</dd></div>
+							<div><dt class="label">Started</dt><dd class="mono">{progress.started.length}</dd></div>
+							<div><dt class="label">Now known</dt><dd class="mono" class:up={progress.mastered.length}>{progress.mastered.length}</dd></div>
+						</dl>
 					</div>
 				{/if}
 
@@ -354,6 +396,22 @@
 							<div><dt class="label">Last 5</dt><dd class="mono">{formatTime(st?.recent)}</dd></div>
 							<div><dt class="label">Attempts</dt><dd class="mono">{st?.count ?? 0}</dd></div>
 						</dl>
+						{#if st && st.last.length > 1}
+							{@const tr = recentVsPrev(st.last)}
+							<div class="trend">
+								<Sparkline times={st.last} width={160} height={36} target={target} label="{lastResult.c.name}, last {st.last.length} attempts" />
+								<p class="trend__text">
+									{#if tr.delta === null}
+										<span class="muted">Trend after 6 solved attempts</span>
+									{:else if Math.abs(tr.delta) < 50}
+										<span class="muted">Steady against the 5 before</span>
+									{:else}
+										<span class="mono" class:up={tr.delta < 0} class:down={tr.delta > 0}>{tr.delta < 0 ? '−' : '+'}{formatTime(Math.abs(tr.delta))} s</span>
+										<span class="muted">against the 5 before</span>
+									{/if}
+								</p>
+							</div>
+						{/if}
 						{#if mode === 'learn'}
 							{#if awaitingGrade}
 								<p class="label grade-q">How did it go? Target {formatTime(target)} s</p>
@@ -475,19 +533,72 @@
 		display: grid;
 		gap: var(--s-4);
 	}
-	.counts {
+	.progress {
+		padding: var(--s-4) var(--s-5) var(--s-5);
+		display: grid;
+		gap: var(--s-3);
+	}
+	.progress__head {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: var(--s-3);
+	}
+	.progress__n {
+		font-size: var(--t-stat);
+		font-weight: 500;
+		letter-spacing: -0.03em;
+	}
+	.case-map {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(14px, 1fr));
+		gap: 3px;
+	}
+	.case-map li {
+		aspect-ratio: 1;
+		border-radius: 3px;
+		background: color-mix(in oklab, var(--ink) 12%, transparent);
+		transition: background-color 300ms var(--ease);
+	}
+	.case-map li[data-tone='learning'] {
+		background: var(--p-warn);
+	}
+	.case-map li[data-tone='review'] {
+		background: var(--p-ready);
+	}
+	.case-map li.now {
+		outline: 2px solid var(--action);
+		outline-offset: 1px;
+	}
+	.run {
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
-		padding: var(--s-4);
-		text-align: center;
+		margin: 0;
+		padding-top: var(--s-3);
+		border-top: 1px solid var(--line);
 	}
-	.counts div {
+	.run dd {
+		margin: 2px 0 0;
+		font-size: 17px;
+	}
+	.up {
+		color: var(--p-ready);
+	}
+	.down {
+		color: var(--p-hold);
+	}
+	.trend {
+		display: flex;
+		align-items: center;
+		gap: var(--s-4);
+		margin-top: calc(-1 * var(--s-1));
+	}
+	.trend__text {
+		font-size: var(--t-small);
 		display: grid;
-		gap: 2px;
-	}
-	.counts .mono {
-		font-size: 22px;
-		font-weight: 500;
 	}
 	.result {
 		padding: var(--s-5);

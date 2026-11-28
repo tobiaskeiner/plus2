@@ -71,6 +71,7 @@
 					<button aria-pressed={filter === 'easy'} onclick={() => (filter = 'easy')}>Easy algs</button>
 				{/if}
 			</div>
+			<a class="btn btn--secondary btn--sm" href="/train/{set}/stats">Times and progress</a>
 			<a class="btn btn--primary btn--sm" href="/train/{set}?mode=selected" aria-disabled={!selected.size}>Practise selected</a>
 		</div>
 	</div>
