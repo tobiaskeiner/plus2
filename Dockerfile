@@ -13,6 +13,7 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000 \
     DATA_DIR=/data \
+    BODY_SIZE_LIMIT=64M \
     NODE_OPTIONS=--disable-warning=ExperimentalWarning
 RUN mkdir -p /data && chown node:node /data
 COPY --from=build --chown=node:node /app/package.json ./
