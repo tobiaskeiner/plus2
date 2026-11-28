@@ -48,13 +48,13 @@ Backup: copy `plus2.db` from the volume (e.g. `docker cp plus2:/data/plus2.db .`
 
 ## Development
 
-Requires Node 22.5+ (uses the built-in `node:sqlite`).
+Requires Node 22.5+ (uses the built-in `node:sqlite`) and pnpm 12 (`corepack enable` picks the version from `package.json`).
 
 ```sh
-npm install
-npm run dev      # http://localhost:5173
-npm test         # cube model, alg sheet, cross solver, scrambles, stats, SRS
-npm run check    # svelte-check / TypeScript
+pnpm install
+pnpm dev         # http://localhost:5173
+pnpm test        # cube model, alg sheet, cross solver, scrambles, stats, SRS
+pnpm check       # svelte-check / TypeScript
 ```
 
 The tests check every algorithm from the sheets in the simulator. Each case's main alg must keep F2L intact and solve its step, and every alternative must solve the same case. The OLL cases must all be distinct.
