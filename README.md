@@ -1,74 +1,88 @@
-# plus2
+<p align="center">
+  <img src="src/lib/assets/favicon.svg" alt="plus2 logo" width="96" height="96">
+</p>
 
-A self-hosted speedcubing trainer: a solve timer with sessions and statistics, OLL and PLL trainers with spaced repetition, and a cross trainer that shows every optimal cross solution.
+<h1 align="center">plus2</h1>
 
-No login. It is meant to run behind something like a Cloudflare tunnel.
+<p align="center">
+  A self-hosted speedcubing timer with OLL, PLL and cross trainers.
+</p>
+
+<p align="center">
+  <a href="https://github.com/tobiaskeiner/plus2/actions/workflows/ci.yml"><img src="https://github.com/tobiaskeiner/plus2/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A522.5-5fa04e?logo=nodedotjs&logoColor=white" alt="Node ≥22.5">
+  <img src="https://img.shields.io/badge/pnpm-12-f69220?logo=pnpm&logoColor=white" alt="pnpm 12">
+  <img src="https://img.shields.io/badge/SvelteKit-Svelte%205-ff3e00?logo=svelte&logoColor=white" alt="SvelteKit / Svelte 5">
+  <img src="https://img.shields.io/badge/SQLite-node%3Asqlite-003b57?logo=sqlite&logoColor=white" alt="SQLite">
+  <img src="https://img.shields.io/badge/docker-ready-2496ed?logo=docker&logoColor=white" alt="Docker ready">
+</p>
+
+---
+
+plus2 is a solve timer with sessions and statistics, plus trainers for OLL, PLL and the cross. It stores everything in a single SQLite file, has no accounts, and is meant to run on your own server.
 
 ## Features
 
-- **Solve timer.** Random-state 3x3 scrambles (Kociemba two-phase) with a cube preview. Hold <kbd>Space</kbd> (or touch and hold on a phone) until the time turns green, then release to start. Any key stops the timer. Optional WCA inspection: +2 for starting after 15 s, DNF after 17 s, spoken warnings at 8 and 12 s.
-- **Sessions and statistics.** Single, ao3 (mean of 3), ao5, ao12, ao50 and ao100, each with current and best, plus the session mean. Averages trim the best and worst 5% as the WCA does. +2, DNF and a note per solve. A chart shows singles, ao5 and ao12 over the session.
-- **OLL / PLL trainer.** All 57 OLL cases (CubeHead names, groups and notes from *How to Learn OLL in One Month*) and all 21 PLL cases (Feliks Zemdegs / Andy Klise sheet), each with alternative algorithms. Every case scramble is a random-state scramble with random AUF, so the scramble never gives away the algorithm. OLL scrambles also randomise the permutation.
-  - *Random*: a random case each time.
-  - *Learn*: SM-2 style spaced repetition. Grade yourself with <kbd>1</kbd>–<kbd>4</kbd>, or press <kbd>Space</kbd> to accept the grade suggested from your time against a target. Cases you miss come back within a minute or so, known cases come back after days. <kbd>H</kbd> shows the algorithm, but caps the grade at Hard.
-  - *Selected*: random practice over the cases you ticked in the case list.
-- **Cross trainer.** Pick a cross colour or go colour neutral. After the solve (or after pressing <kbd>S</kbd>) it lists every optimal solution, which is at most 8 moves. Solutions are written after the rotation that puts the cross colour on the bottom.
-- **Layer diagrams** for every case are computed from the algorithm itself, so a picture can't disagree with its alg. PLL arrows are derived from the permutation.
-- Light and dark themes. Works on phones and tablets.
+- **Timer** – random-state 3x3 scrambles (Kociemba two-phase) with a cube preview, hold-to-start on keyboard and touch, and optional WCA inspection with +2 / DNF and spoken warnings at 8 and 12 seconds.
+- **Statistics** – single, mo3, ao5, ao12, ao50 and ao100 (current and best), session mean, WCA-style trimming, +2 / DNF / notes per solve and a chart of singles, ao5 and ao12.
+- **OLL / PLL trainer** – all 57 OLL and 21 PLL cases with alternative algorithms. Case scrambles are random-state with random AUF, so they never give the algorithm away.
+  - *Random* – a random case every time.
+  - *Learn* – SM-2 style spaced repetition, graded by hand (<kbd>1</kbd>–<kbd>4</kbd>) or from your time against a target.
+  - *Selected* – practice only the cases you picked.
+- **Cross trainer** – fixed colour or colour neutral; shows every optimal cross solution (at most 8 moves) after the solve.
+- **Case diagrams** generated from the algorithms themselves, including PLL arrows derived from the permutation.
+- **Progress page** with times and learning progress per case.
+- Light and dark themes, works on phones and tablets.
 
-## Run with Docker / Portainer
-
-Data is stored in SQLite in the `/data` volume.
-
-### Portainer
-
-The compose file builds the image from this repo, so deploy it as a **Git repository** stack. (Portainer's web-editor stacks can't run `build:`.)
-
-1. *Stacks → Add stack → Repository*
-2. Repository URL: this repo. Compose path: `docker-compose.yml`
-3. Deploy. The app listens on port `3000`. Point your Cloudflare tunnel at `http://<host>:3000`.
-
-To paste the compose file into the web editor instead, first build the image on the Docker host (`docker build -t plus2:latest .`). Then remove the `build: .` line, so the stack uses the local `plus2:latest` image.
-
-### Plain docker compose
+## Quick start
 
 ```sh
+git clone https://github.com/tobiaskeiner/plus2.git
+cd plus2
 docker compose up -d --build
 ```
 
+The app is then available at <http://localhost:4730>. Data lives in the `plus2-data` volume.
+
 ### Configuration
 
-| Variable   | Default | Meaning |
-|------------|---------|---------|
+| Variable   | Default | Description |
+|------------|---------|-------------|
 | `PORT`     | `3000`  | HTTP port inside the container |
-| `DATA_DIR` | `/data` | Where `plus2.db` is stored |
-| `ORIGIN`   | unset   | Optional: the public URL, e.g. `https://plus2.example.com` |
+| `DATA_DIR` | `/data` | Directory that holds `plus2.db` |
+| `ORIGIN`   | –       | Public URL, e.g. `https://plus2.example.com` (recommended behind a reverse proxy or tunnel) |
 
-Backup: copy `plus2.db` from the volume (e.g. `docker cp plus2:/data/plus2.db .`).
+To back up your data, copy `plus2.db` out of the volume:
+
+```sh
+docker cp plus2:/data/plus2.db .
+```
 
 ## Development
 
-Requires Node 22.5+ (uses the built-in `node:sqlite`) and pnpm 12 (`corepack enable` picks the version from `package.json`).
+Requires Node 22.5+ (for the built-in `node:sqlite`) and pnpm 12 (`corepack enable` picks the right version).
 
 ```sh
 pnpm install
-pnpm dev         # http://localhost:5173
-pnpm test        # cube model, alg sheet, cross solver, scrambles, stats, SRS
-pnpm check       # svelte-check / TypeScript
+pnpm dev     # http://localhost:5173
+pnpm test    # cube model, algorithms, cross solver, scrambles, stats, SRS
+pnpm check   # svelte-check / TypeScript
+pnpm build   # production build in ./build
 ```
 
-The tests check every algorithm from the sheets in the simulator. Each case's main alg must keep F2L intact and solve its step, and every alternative must solve the same case. The OLL cases must all be distinct.
+The test suite runs every algorithm through the cube simulator: each main algorithm must keep F2L intact and solve its step, every alternative must solve the same case, and all OLL cases must be distinct.
 
-### Credits
+### Tech stack
 
-- OLL case names, groups and notes come from *How to Learn OLL in One Month* by CubeHead.
-- PLL algorithms come from the PLL sheet by Feliks Zemdegs and Andy Klise.
-- Random-state scrambles use [cubejs](https://github.com/ldez/cubejs) (MIT), a JavaScript port of Herbert Kociemba's two-phase algorithm.
-- Fonts: Host Grotesk and JetBrains Mono (SIL Open Font License), bundled via Fontsource.
+SvelteKit (adapter-node) · Svelte 5 · TypeScript · SQLite via `node:sqlite` · [cubejs](https://github.com/ldez/cubejs) for the two-phase solver · a custom 54-facelet cube model, BFS cross solver and SVG diagram renderer.
 
-### Stack
+## Credits
 
-SvelteKit (adapter-node) · Svelte 5 · TypeScript · SQLite (`node:sqlite`) · [cubejs](https://github.com/ldez/cubejs) for the Kociemba solver · own 54-facelet cube model, cross solver (BFS distance table over the four cross edges) and SVG diagrams.
+- OLL case names, groups and notes from *How to Learn OLL in One Month* by CubeHead.
+- PLL algorithms from the PLL sheet by Feliks Zemdegs and Andy Klise.
+- Random-state scrambles by [cubejs](https://github.com/ldez/cubejs) (MIT), a port of Herbert Kociemba's two-phase algorithm.
+- Fonts: Host Grotesk and JetBrains Mono (SIL Open Font License) via Fontsource.
 
 ## License
 

@@ -5,7 +5,7 @@ services:
     container_name: plus2
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "4730:3000"
     volumes:
       - plus2-data:/data
     environment:
