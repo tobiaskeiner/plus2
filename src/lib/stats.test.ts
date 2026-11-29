@@ -54,6 +54,13 @@ describe('srs', () => {
 		expect(ids.slice(0, 4)).toContain(r.id);
 		expect(pickNext(ids, cards, [], now + 1000, 5).reason).toBe('new');
 	});
+	it('introduces new cases in random order', () => {
+		const ids = Array.from({ length: 20 }, (_, i) => 'c' + i);
+		const first = new Set<string>();
+		for (let i = 0; i < 20; i++) first.add(pickNext(ids, new Map(), [], 0, 4, () => i / 20).id);
+		expect(first.size).toBe(20);
+		expect(pickNext(ids, new Map(), [], 0, 4, () => 0.99).id).toBe('c19');
+	});
 	it('keeps a gap between repeats so two failing cases cannot ping-pong', () => {
 		const now = 1_000_000;
 		const ids = ['weak1', 'weak2', 'k1', 'k2', 'k3', 'k4'];
