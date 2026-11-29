@@ -49,7 +49,7 @@
 	let lastResult = $state<LastResult | null>(null);
 	let history = $state<{ c: AlgCase; scramble: string; timeMs: number | null }[]>([]);
 	let awaitingGrade = $state(false);
-	let lastId: string | null = null;
+	let recentIds: string[] = []; // cases shown, newest first
 	/** this run (since the page or mode was opened) */
 	let run = $state({ times: [] as number[], dnfs: 0 });
 	let runStart = $state.raw(new Map<string, CardStatus>());
@@ -88,8 +88,8 @@
 	function chooseCase(): AlgCase | null {
 		const ids = pool.map((c) => c.id);
 		if (!ids.length) return null;
-		if (mode === 'learn') return findCase(set, pickNext(ids, cards, lastId, Date.now(), settings.maxLearning).id)!;
-		const choices = ids.length > 1 ? ids.filter((id) => id !== lastId) : ids;
+		if (mode === 'learn') return findCase(set, pickNext(ids, cards, recentIds, Date.now(), settings.maxLearning).id)!;
+		const choices = ids.length > 1 ? ids.filter((id) => id !== recentIds[0]) : ids;
 		return findCase(set, choices[Math.floor(Math.random() * choices.length)])!;
 	}
 
@@ -103,7 +103,7 @@
 			loading = false;
 			return;
 		}
-		lastId = c.id;
+		recentIds = [c.id, ...recentIds.filter((id) => id !== c.id)].slice(0, 5);
 		loading = true;
 		try {
 			const r = await fetchScramble(set, c.id, settings.ollRandomPll);
@@ -214,7 +214,7 @@
 			awaitingGrade = false;
 			lastResult = null;
 			history = [];
-			lastId = null;
+			recentIds = [];
 			run = { times: [], dnfs: 0 };
 			runStart = new Map([...cards].map(([id, c]) => [id, status(c)]));
 			next();
