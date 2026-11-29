@@ -1,18 +1,32 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import CubeNet from './CubeNet.svelte';
+	import SolveInsights from './SolveInsights.svelte';
+	import type { Phase, SolveAnalysis } from '#lib/analysis.ts';
 	import { formatSolve, type Penalty } from '#lib/stats.ts';
 	import { applyAlg, SOLVED } from '#lib/cube/cube.ts';
 
 	interface Props {
-		solve: { id: number; time_ms: number; penalty: Penalty; scramble: string; comment: string; created_at: number };
+		solve: {
+			id: number;
+			time_ms: number;
+			penalty: Penalty;
+			scramble: string;
+			comment: string;
+			created_at: number;
+			analysis?: SolveAnalysis | null;
+		};
 		index: number;
+		/** the session's mean splits, to compare with */
+		mean?: Record<Phase, number> | null;
+		/** the camera is still reading this solve */
+		pending?: boolean;
 		onclose: () => void;
 		onpenalty: (p: Penalty) => void;
 		ondelete: () => void;
 		oncomment: (c: string) => void;
 	}
-	let { solve, index, onclose, onpenalty, ondelete, oncomment }: Props = $props();
+	let { solve, index, mean = null, pending = false, onclose, onpenalty, ondelete, oncomment }: Props = $props();
 	let dialog: HTMLDialogElement;
 	let comment = $state('');
 	let copied = $state(false);
@@ -56,6 +70,11 @@
 		<p class="alg scr">{solve.scramble}</p>
 		<div class="net"><CubeNet state={cubeState} width={200} /></div>
 	{/if}
+	{#if solve.analysis || pending}
+		<div class="splits">
+			<SolveInsights analysis={solve.analysis ?? null} {pending} {mean} details />
+		</div>
+	{/if}
 	<div class="field">
 		<label for="solve-comment">Note</label>
 		<input id="solve-comment" class="input" bind:value={comment} maxlength="500" placeholder="Lockup on the last pair" />
@@ -88,6 +107,11 @@
 	}
 	.net {
 		margin-bottom: var(--s-5);
+	}
+	.splits {
+		margin-bottom: var(--s-5);
+		padding-top: var(--s-4);
+		border-top: 1px solid var(--line);
 	}
 	.row {
 		display: flex;

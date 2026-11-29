@@ -1,6 +1,10 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import Timer, { type TimerResult } from '#lib/components/Timer.svelte';
+	import { onMount, untrack } from 'svelte';
+	import Timer, { type TimerPhase, type TimerResult } from '#lib/components/Timer.svelte';
+	import SolveInsights from '#lib/components/SolveInsights.svelte';
+	import CameraPreview from '#lib/components/CameraPreview.svelte';
+	import { camera, loadCamera, setCamera, arm, startSolve, stopSolve, cancelSolve } from '#lib/camera.svelte.ts';
+	import { meanSplits, type SolveAnalysis } from '#lib/analysis.ts';
 	import CubeNet from '#lib/components/CubeNet.svelte';
 	import SessionPicker from '#lib/components/SessionPicker.svelte';
 	import StatsTable from '#lib/components/StatsTable.svelte';
@@ -19,6 +23,7 @@
 		scramble: string;
 		comment: string;
 		created_at: number;
+		analysis: SolveAnalysis | null;
 	}
 
 	let { data }: PageProps = $props();
@@ -38,6 +43,29 @@
 	const stats = $derived(sessionStats(solves));
 	const last = $derived(solves.length ? solves[solves.length - 1] : null);
 
+	// ---------- camera ----------
+	/** The filmed solve being read, or why it could not be */
+	let reading = $state<{ id: number; pending: boolean; error: string } | null>(null);
+	const meanWithout = (id: number) => meanSplits(solves.filter((s) => s.id !== id).map((s) => s.analysis));
+	const lastMean = $derived(last ? meanWithout(last.id) : null);
+	const showInsights = $derived(!!last && (last.analysis !== null || reading?.id === last.id));
+
+	onMount(loadCamera);
+	$effect(() => {
+		const s = scramble;
+		if (camera.enabled) untrack(() => arm(s));
+	});
+
+	function onphase(p: TimerPhase) {
+		if (p === 'running') startSolve();
+		else if (p === 'idle') cancelSolve();
+	}
+
+	function toggleCamera() {
+		setCamera({ enabled: !camera.enabled });
+		if (!camera.enabled) reading = null;
+	}
+
 	async function nextScramble() {
 		loadingScramble = true;
 		try {
@@ -51,6 +79,7 @@
 
 	async function onstop(r: TimerResult) {
 		const used = scramble;
+		const filming = stopSolve();
 		const temp: Solve = {
 			id: -Date.now(),
 			session_id: activeId,
@@ -58,9 +87,11 @@
 			penalty: r.penalty,
 			scramble: used,
 			comment: '',
-			created_at: Date.now()
+			created_at: Date.now(),
+			analysis: null
 		};
 		solves = [...solves, temp];
+		if (filming) reading = { id: temp.id, pending: true, error: '' };
 		nextScramble();
 		const saved = await api.post<Solve>(`/api/sessions/${activeId}/solves`, {
 			time_ms: r.timeMs,
@@ -68,6 +99,18 @@
 			scramble: used
 		});
 		solves = solves.map((s) => (s.id === temp.id ? saved : s));
+		if (detail?.id === temp.id) detail = saved;
+		if (!filming) return;
+		if (reading?.id === temp.id) reading = { ...reading, id: saved.id };
+		try {
+			const analysis = await filming;
+			solves = solves.map((s) => (s.id === saved.id ? { ...s, analysis } : s));
+			if (detail?.id === saved.id) detail = { ...detail, analysis };
+			if (reading?.id === saved.id) reading = null;
+			if (solves.some((s) => s.id === saved.id)) await api.patch(`/api/solves/${saved.id}`, { analysis });
+		} catch (e) {
+			if (reading?.id === saved.id) reading = { id: saved.id, pending: false, error: e instanceof Error ? e.message : String(e) };
+		}
 	}
 
 	async function switchSession(id: number) {
@@ -110,6 +153,15 @@
 			<div class="scramble-card__head">
 				<h1 id="scramble-h" class="label">Scramble</h1>
 				<div class="scramble-card__tools">
+					<button
+						class="btn btn--secondary btn--sm cam"
+						data-status={camera.enabled ? camera.status : 'off'}
+						aria-pressed={camera.enabled}
+						title={camera.status === 'error' ? camera.error : camera.enabled ? `Camera splits on (${camera.device || 'connecting'})` : 'Film solves for CFOP splits'}
+						onclick={toggleCamera}
+					>
+						<span class="cam__dot" aria-hidden="true"></span>Camera
+					</button>
 					<button class="btn btn--secondary btn--sm" onclick={() => (showNet = !showNet)} aria-pressed={showNet}>
 						{showNet ? 'Hide preview' : 'Show preview'}
 					</button>
@@ -133,6 +185,7 @@
 				shown={last?.time_ms ?? null}
 				shownPenalty={last?.penalty ?? 'none'}
 				{onstop}
+				{onphase}
 			/>
 			<div class="last-actions fade-when-timing" aria-label="Last solve">
 				{#if last}
@@ -142,6 +195,22 @@
 				{/if}
 			</div>
 		</div>
+
+		{#if camera.enabled && camera.status === 'error'}
+			<p class="cam-error fade-when-timing" role="alert">
+				{camera.error} <a class="link" href="/settings#camera-h">Camera settings</a>
+			</p>
+		{/if}
+		{#if showInsights && last}
+			<div class="panel insights-card fade-when-timing">
+				<SolveInsights
+					analysis={last.analysis}
+					pending={reading?.id === last.id && reading.pending}
+					error={reading?.id === last.id ? reading.error : ''}
+					mean={lastMean}
+				/>
+			</div>
+		{/if}
 
 		<dl class="quick fade-when-timing" data-enter="3">
 			{#each stats.lines.slice(1, 4) as l (l.key)}
@@ -154,6 +223,9 @@
 	</section>
 
 	<aside class="side fade-when-timing" aria-label="Session" data-enter="2">
+		{#if camera.enabled}
+			<CameraPreview />
+		{/if}
 		<SessionPicker {sessions} {activeId} onchange={switchSession} onsessions={(s) => (sessions = s as typeof sessions)} />
 		<StatsTable {stats} />
 		<SolveList {solves} onopen={openDetail} />
@@ -163,6 +235,8 @@
 {#if detail}
 	<SolveDialog
 		solve={detail}
+		mean={meanWithout(detail.id)}
+		pending={reading?.id === detail.id && reading.pending}
 		index={detailIndex}
 		onclose={() => (detail = null)}
 		onpenalty={(p) => detail && setPenalty(detail, p)}
@@ -209,6 +283,36 @@
 	}
 	.net {
 		flex: none;
+	}
+	.cam__dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--c-off);
+		transition: background-color var(--m-out) var(--ease);
+	}
+	.cam[data-status='ready'] .cam__dot {
+		background: var(--p-ready);
+	}
+	.cam[data-status='connecting'] .cam__dot {
+		background: var(--p-warn);
+	}
+	.cam[data-status='error'] .cam__dot {
+		background: var(--p-hold);
+	}
+	.cam-error {
+		font-size: var(--t-small);
+		color: var(--p-hold);
+		text-align: center;
+		margin-top: var(--s-3);
+	}
+	.cam-error .link {
+		color: var(--ink);
+		margin-left: var(--s-2);
+	}
+	.insights-card {
+		padding: var(--s-5);
+		margin-top: var(--s-5);
 	}
 	.timer-zone {
 		flex: 1;
@@ -274,6 +378,9 @@
 			min-height: 300px;
 		}
 		.scramble-card__head {
+			flex-wrap: wrap;
+		}
+		.scramble-card__tools {
 			flex-wrap: wrap;
 		}
 	}

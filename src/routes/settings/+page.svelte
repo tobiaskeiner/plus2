@@ -6,6 +6,36 @@
 	import { initSettings } from '#lib/state.svelte.ts';
 	import { countBackup, ImportError, parseImport, type ImportCounts, type ParsedImport } from '#lib/backup.ts';
 	import type { Settings } from '#lib/settings.ts';
+	import { onMount } from 'svelte';
+	import { camera, loadCamera, setCamera, arm, streamUrl, DEFAULT_HELPER } from '#lib/camera.svelte.ts';
+
+	// ---------- camera ----------
+	let helperUrl = $state(DEFAULT_HELPER);
+	let preview = $state('');
+	let previewTimer: ReturnType<typeof setTimeout> | undefined;
+	let checking = $state(false);
+	onMount(() => {
+		loadCamera();
+		helperUrl = camera.url;
+		return () => clearTimeout(previewTimer);
+	});
+	function saveUrl() {
+		const url = helperUrl.trim() || DEFAULT_HELPER;
+		helperUrl = url;
+		if (url !== camera.url) setCamera({ url });
+	}
+	async function checkCamera() {
+		saveUrl();
+		checking = true;
+		clearTimeout(previewTimer);
+		preview = '';
+		// the helper only opens the camera for a solve: a scramble stands in
+		await arm("R U R' U'", true);
+		checking = false;
+		if (camera.error) return;
+		preview = streamUrl(Date.now());
+		previewTimer = setTimeout(() => (preview = ''), 30_000);
+	}
 
 	const faces: (Face | 'all')[] = ['U', 'D', 'F', 'B', 'R', 'L', 'all'];
 	let saved = $state(false);
@@ -145,6 +175,48 @@
 				<button aria-pressed={settings.timerDisplay === 'hidden'} onclick={() => set({ timerDisplay: 'hidden' })}>Nothing</button>
 			</div>
 		</div>
+	</section>
+
+	<section class="group" aria-labelledby="camera-h" id="camera">
+		<h2 id="camera-h">Camera splits</h2>
+		<div class="row">
+			<div>
+				<p class="name">Film solves</p>
+				<p class="muted desc">
+					The webcam on this computer films each solve, and your GPU reads the moves for cross, F2L, OLL and PLL times. Saved in this browser only.
+				</p>
+			</div>
+			<label class="switch"><input type="checkbox" checked={camera.enabled} onchange={(e) => setCamera({ enabled: e.currentTarget.checked })} /><span class="sr-only">Film solves</span></label>
+		</div>
+		<div class="row">
+			<div>
+				<label class="name" for="helper-url">Helper address</label>
+				<p class="muted desc">Where <span class="mono">cubevision serve</span> listens. Start it with <span class="mono">scripts/serve.sh</span> in the cubevision folder.</p>
+			</div>
+			<input id="helper-url" class="input url" type="url" bind:value={helperUrl} onchange={saveUrl} spellcheck="false" />
+		</div>
+		<div class="row">
+			<div>
+				<p class="name">Check the camera</p>
+				<p class="muted desc">Shows what the camera sees for 30 seconds, so you can put the cube where it reads well. Keep the light in front and soft: glare reads as white.</p>
+			</div>
+			<button class="btn btn--secondary" onclick={checkCamera} disabled={checking}>{checking ? 'Opening…' : 'Show camera'}</button>
+		</div>
+		<div class="row" hidden={!camera.device}>
+			<div>
+				<p class="name">Models run on</p>
+				<p class="muted desc">MIGraphX is the AMD GPU; cpu means the helper found no GPU and reads slower than the camera films.</p>
+			</div>
+			<p class="mono">{camera.device}</p>
+		</div>
+		{#if camera.status === 'error' && camera.error}
+			<p class="note note--error" role="alert">{camera.error}</p>
+		{/if}
+		{#if preview}
+			<div class="preview">
+				<img src={preview} alt="The camera's view of the cube" width="1280" height="720" />
+			</div>
+		{/if}
 	</section>
 
 	<section class="group" aria-labelledby="train-h">
@@ -349,6 +421,22 @@
 	.note--error {
 		color: var(--p-hold);
 	}
+	.url {
+		flex: none;
+		width: 260px;
+	}
+	.preview {
+		display: grid;
+		gap: var(--s-2);
+		padding: var(--s-4) 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.preview img {
+		width: 100%;
+		height: auto;
+		border-radius: var(--r-md);
+		background: var(--surface);
+	}
 	select.input {
 		flex: none;
 		min-width: 180px;
@@ -364,6 +452,7 @@
 		.range {
 			width: 100%;
 		}
+		.url,
 		.row > .btn,
 		.actions,
 		.actions .btn {

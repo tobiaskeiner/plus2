@@ -33,6 +33,7 @@ plus2 is a solve timer with sessions and statistics, plus trainers for OLL, PLL 
 - **Cross trainer** – fixed colour or colour neutral; shows every optimal cross solution (at most 8 moves) after the solve.
 - **Case diagrams** generated from the algorithms themselves, including PLL arrows derived from the permutation.
 - **Progress page** with times and learning progress per case.
+- **Camera splits** (optional, per browser) – a webcam films each solve and [cubevision](https://github.com/10FX/cubevision) ([AMD fork](https://github.com/tobiaskeiner/cubevision)) reads the moves, giving cross, F2L, OLL and PLL times, moves, TPS and pauses. See [Camera splits](#camera-splits).
 - Light and dark themes, works on phones and tablets.
 
 ## Quick start
@@ -61,6 +62,17 @@ You can also copy the database itself out of the volume:
 ```sh
 docker cp plus2:/data/plus2.db .
 ```
+
+## Camera splits
+
+The analysis runs on the computer with the webcam, not on the server: a helper, `cubevision serve` from [tobiaskeiner/cubevision](https://github.com/tobiaskeiner/cubevision) (a fork with AMD MIGraphX support), reads the camera while the timer runs and answers the splits when it stops. The browser talks to it directly at `http://localhost:4731`.
+
+```sh
+cd ~/dev/cubevision
+scripts/serve.sh --allow-origin https://your-plus2-address   # CUBE_CROP=W:H:X:Y picks the part of the 1080p frame read
+```
+
+Then turn on **Settings → Camera splits → Film solves** in that browser, and use **Show camera** to place the cube. Each analysis is stored with its solve and included in backups.
 
 ## Development
 
