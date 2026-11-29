@@ -10,7 +10,6 @@ export interface Settings {
 	crossFace: Face | 'all';
 	ollTargetMs: number;
 	pllTargetMs: number;
-	showCase: boolean;
 	learnPool: 'all' | 'selected';
 	maxLearning: number;
 	/** Learn mode: apply the suggested grade without asking */
@@ -30,7 +29,6 @@ export const DEFAULT_SETTINGS: Settings = {
 	crossFace: 'U',
 	ollTargetMs: 2500,
 	pllTargetMs: 3000,
-	showCase: true,
 	learnPool: 'all',
 	maxLearning: 4,
 	autoGrade: true,
