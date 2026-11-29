@@ -7,17 +7,17 @@
 	import { countBackup, ImportError, parseImport, type ImportCounts, type ParsedImport } from '#lib/backup.ts';
 	import type { Settings } from '#lib/settings.ts';
 	import { onMount } from 'svelte';
-	import { camera, loadCamera, setCamera, arm, frameUrl, DEFAULT_HELPER } from '#lib/camera.svelte.ts';
+	import { camera, loadCamera, setCamera, arm, streamUrl, DEFAULT_HELPER } from '#lib/camera.svelte.ts';
 
 	// ---------- camera ----------
 	let helperUrl = $state(DEFAULT_HELPER);
 	let preview = $state('');
-	let previewTimer: ReturnType<typeof setInterval> | undefined;
+	let previewTimer: ReturnType<typeof setTimeout> | undefined;
 	let checking = $state(false);
 	onMount(() => {
 		loadCamera();
 		helperUrl = camera.url;
-		return () => clearInterval(previewTimer);
+		return () => clearTimeout(previewTimer);
 	});
 	function saveUrl() {
 		const url = helperUrl.trim() || DEFAULT_HELPER;
@@ -27,18 +27,14 @@
 	async function checkCamera() {
 		saveUrl();
 		checking = true;
-		clearInterval(previewTimer);
+		clearTimeout(previewTimer);
 		preview = '';
 		// the helper only opens the camera for a solve: a scramble stands in
 		await arm("R U R' U'", true);
 		checking = false;
 		if (camera.error) return;
-		preview = frameUrl();
-		let left = 60;
-		previewTimer = setInterval(() => {
-			preview = frameUrl();
-			if (--left <= 0) clearInterval(previewTimer);
-		}, 500);
+		preview = streamUrl(Date.now());
+		previewTimer = setTimeout(() => (preview = ''), 30_000);
 	}
 
 	const faces: (Face | 'all')[] = ['U', 'D', 'F', 'B', 'R', 'L', 'all'];

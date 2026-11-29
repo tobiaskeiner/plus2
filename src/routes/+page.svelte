@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import Timer, { type TimerPhase, type TimerResult } from '#lib/components/Timer.svelte';
 	import SolveInsights from '#lib/components/SolveInsights.svelte';
+	import CameraPreview from '#lib/components/CameraPreview.svelte';
 	import { camera, loadCamera, setCamera, arm, startSolve, stopSolve, cancelSolve } from '#lib/camera.svelte.ts';
 	import { meanSplits, type SolveAnalysis } from '#lib/analysis.ts';
 	import CubeNet from '#lib/components/CubeNet.svelte';
@@ -222,6 +223,9 @@
 	</section>
 
 	<aside class="side fade-when-timing" aria-label="Session" data-enter="2">
+		{#if camera.enabled}
+			<CameraPreview />
+		{/if}
 		<SessionPicker {sessions} {activeId} onchange={switchSession} onsessions={(s) => (sessions = s as typeof sessions)} />
 		<StatsTable {stats} />
 		<SolveList {solves} onopen={openDetail} />

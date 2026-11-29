@@ -11,6 +11,8 @@ export type CameraStatus = 'off' | 'connecting' | 'ready' | 'error';
 
 export const camera = $state({
 	enabled: false,
+	/** the live camera shown on the Solve page */
+	preview: true,
 	url: DEFAULT_HELPER,
 	status: 'off' as CameraStatus,
 	error: '',
@@ -21,19 +23,20 @@ export function loadCamera() {
 	try {
 		const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
 		camera.enabled = saved.enabled === true;
+		camera.preview = saved.preview !== false;
 		camera.url = typeof saved.url === 'string' && saved.url ? saved.url : DEFAULT_HELPER;
 	} catch {
 		/* a broken entry: the defaults */
 	}
 }
 
-export function setCamera(patch: { enabled?: boolean; url?: string }) {
+export function setCamera(patch: { enabled?: boolean; preview?: boolean; url?: string }) {
 	Object.assign(camera, patch);
 	if (!camera.enabled) {
 		camera.status = 'off';
 		camera.error = '';
 	}
-	localStorage.setItem(KEY, JSON.stringify({ enabled: camera.enabled, url: camera.url }));
+	localStorage.setItem(KEY, JSON.stringify({ enabled: camera.enabled, preview: camera.preview, url: camera.url }));
 }
 
 async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs = 8000): Promise<T> {
@@ -115,4 +118,5 @@ export function cancelSolve() {
 	call('POST', '/cancel').catch(() => {});
 }
 
-export const frameUrl = () => `${camera.url.replace(/\/+$/, '')}/frame.jpg?t=${Date.now()}`;
+/** The camera live (MJPEG); `attempt` makes a new address to ask again after the stream ended */
+export const streamUrl = (attempt = 0) => `${camera.url.replace(/\/+$/, '')}/stream.mjpg?n=${attempt}`;
