@@ -247,7 +247,7 @@
 		(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
 		press(true);
 	}
-	function onPointerUp(e: PointerEvent) {
+	function onPointerUp() {
 		release(true);
 	}
 
@@ -268,10 +268,6 @@
 		}
 		return formatTime(phase === 'stopped' ? elapsed : 0, 2);
 	});
-
-	export function reset() {
-		cancel();
-	}
 </script>
 
 <div

@@ -50,8 +50,6 @@ function rot(v: Vec, axis: 0 | 1 | 2, times: number): Vec {
 }
 
 /** perm[i] = index of the facelet whose sticker moves INTO position i. */
-export type Perm = Int8Array | number[];
-
 function buildPerm(axis: 0 | 1 | 2, layers: number[], times: number): number[] {
 	const perm = new Array(54);
 	STICKERS.forEach((s, i) => {
@@ -149,21 +147,6 @@ export function invertAlg(alg: string | string[]): string[] {
 	return moves.slice().reverse().map(invertMove);
 }
 
-/** Merge consecutive same-face moves (only plain face letters of same kind). */
-export function simplify(moves: string[]): string[] {
-	const out: string[] = [];
-	const amt = (m: string) => (m.endsWith('2') ? 2 : m.endsWith("'") ? 3 : 1);
-	for (const m of moves) {
-		const last = out[out.length - 1];
-		if (last && last[0] === m[0]) {
-			const a = (amt(last) + amt(m)) % 4;
-			out.pop();
-			if (a) out.push(m[0] + (a === 1 ? '' : a === 2 ? '2' : "'"));
-		} else out.push(m);
-	}
-	return out;
-}
-
 /**
  * Relabel colors so that the centers read U R F D L B again. Used after algs that
  * contain rotations / slice moves (centers move, but colors are only labels).
@@ -179,11 +162,7 @@ export function recolor(state: State): State {
 /** Facelet index helpers */
 export const faceStart = (f: Face) => FACES.indexOf(f) * 9;
 
-/** Pieces as facelet index tuples (Kociemba conventions). */
-export const CORNERS: number[][] = [
-	[8, 9, 20], [6, 18, 38], [0, 36, 47], [2, 45, 11],
-	[29, 26, 15], [27, 44, 24], [33, 53, 42], [35, 17, 51]
-];
+/** Edges as facelet index pairs (Kociemba conventions). */
 export const EDGES: number[][] = [
 	[5, 10], [7, 19], [3, 37], [1, 46], [32, 16], [28, 25],
 	[30, 43], [34, 52], [23, 12], [21, 41], [50, 39], [48, 14]
@@ -197,10 +176,6 @@ export function f2lSolved(state: State): boolean {
 		for (let i = 3; i < 9; i++) if (state[s + i] !== f) return false;
 	}
 	return true;
-}
-
-export function isSolved(state: State): boolean {
-	return state === SOLVED;
 }
 
 export const AUFS = ['', 'U', 'U2', "U'"];

@@ -11,5 +11,5 @@ export function initSettings(s: Settings) {
 export function updateSettings(patch: Partial<Settings>) {
 	Object.assign(settings, patch);
 	if (saveTimer) clearTimeout(saveTimer);
-	saveTimer = setTimeout(() => api.saveSettings($state.snapshot(settings)), 250);
+	saveTimer = setTimeout(() => api.saveSettings($state.snapshot(settings)).catch((e) => console.error('[plus2] settings not saved:', e)), 250);
 }

@@ -35,3 +35,36 @@ export const DEFAULT_SETTINGS: Settings = {
 	ollRandomPll: false,
 	selected: { oll: [], pll: [] }
 };
+
+const ONE_OF: Partial<Record<keyof Settings, readonly unknown[]>> = {
+	timerDisplay: ['live', 'seconds', 'hidden'],
+	theme: ['system', 'light', 'dark'],
+	crossFace: ['U', 'R', 'F', 'D', 'L', 'B', 'all'],
+	learnPool: ['all', 'selected']
+};
+const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 100) : []);
+
+/**
+ * The known settings in `raw` that have the right type, so a request or a backup can't store
+ * anything else. Keys that are missing or wrong are left out.
+ */
+export function cleanSettings(raw: unknown): Partial<Settings> {
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+	const r = raw as Record<string, unknown>;
+	const out: Record<string, unknown> = {};
+	for (const k of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
+		if (!(k in r)) continue;
+		const v = r[k];
+		if (k === 'selected') {
+			if (v && typeof v === 'object') {
+				const sel = v as Record<string, unknown>;
+				out.selected = { oll: ids(sel.oll), pll: ids(sel.pll) };
+			}
+		} else if (k === 'activeSession') {
+			if (v === null || (typeof v === 'number' && Number.isInteger(v))) out[k] = v;
+		} else if (ONE_OF[k]) {
+			if (ONE_OF[k].includes(v)) out[k] = v;
+		} else if (typeof v === typeof DEFAULT_SETTINGS[k] && (typeof v !== 'number' || Number.isFinite(v))) out[k] = v;
+	}
+	return out as Partial<Settings>;
+}

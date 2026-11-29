@@ -11,7 +11,7 @@
 	initSettings(data.settings);
 
 	let menuOpen = $state(false);
-	let systemDark = $state(false);
+	let systemDark = $state(typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches);
 
 	const links = [
 		{ href: '/', label: 'Solve', match: (p: string) => p === '/' },

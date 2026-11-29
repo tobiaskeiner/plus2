@@ -1,0 +1,22 @@
+import { error } from '@sveltejs/kit';
+
+/** The request's JSON object, or a 400 when the body is not one. */
+export async function readJson(request: Request): Promise<Record<string, unknown>> {
+	let b: unknown;
+	try {
+		b = await request.json();
+	} catch {
+		error(400, 'The request is not JSON.');
+	}
+	if (!b || typeof b !== 'object' || Array.isArray(b)) error(400, 'The request is not a JSON object.');
+	return b as Record<string, unknown>;
+}
+
+/** A positive integer route parameter, or a 404. */
+export function idParam(v: string): number {
+	const n = Number(v);
+	if (!Number.isSafeInteger(n) || n <= 0) error(404, 'Not found');
+	return n;
+}
+
+export const isPenalty = (v: unknown): v is 'none' | '+2' | 'dnf' => v === 'none' || v === '+2' || v === 'dnf';

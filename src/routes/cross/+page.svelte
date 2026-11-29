@@ -59,6 +59,7 @@
 	}
 
 	async function finish(timeMs: number | null) {
+		if (revealed?.scramble === scramble) return; // already recorded; the next scramble is on its way
 		const results = solve(cubeState);
 		revealed = { scramble, state: cubeState, timeMs, results };
 		expanded = results[0].face;
@@ -82,6 +83,7 @@
 			const t = e.target as HTMLElement;
 			if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
 			if (document.documentElement.dataset.timing === 'true') return;
+			if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
 			if (e.key.toLowerCase() === 's') finish(null);
 			if (e.key.toLowerCase() === 'n') nextScramble();
 		};
