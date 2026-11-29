@@ -2,14 +2,12 @@
 	import { untrack, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import Timer, { type TimerResult } from '#lib/components/Timer.svelte';
-	import LastLayer from '#lib/components/LastLayer.svelte';
 	import CaseInfo from '#lib/components/CaseInfo.svelte';
 	import MasteryBar from '#lib/components/MasteryBar.svelte';
 	import Sparkline from '#lib/components/Sparkline.svelte';
 	import { recentVsPrev, runProgress, statusCounts } from '#lib/insights.ts';
 	import { api, fetchScramble } from '#lib/api.ts';
 	import { casesFor, findCase, type AlgCase } from '#lib/cube/algs.ts';
-	import { caseStateCached } from '#lib/cube/cases.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
 	import { formatTime } from '#lib/stats.ts';
 	import { GRADE_LABEL, newCard, pickNext, schedule, status, suggestGrade, type Card, type CardStatus, type Grade } from '#lib/srs.ts';
@@ -39,6 +37,7 @@
 	let peeked = $state(false);
 	interface LastResult {
 		c: AlgCase;
+		scramble: string;
 		timeMs: number | null;
 		suggested: Grade;
 		graded: Grade | null;
@@ -48,7 +47,7 @@
 		attempt: Promise<number> | null;
 	}
 	let lastResult = $state<LastResult | null>(null);
-	let history = $state<{ c: AlgCase; timeMs: number | null }[]>([]);
+	let history = $state<{ c: AlgCase; scramble: string; timeMs: number | null }[]>([]);
 	let awaitingGrade = $state(false);
 	let lastId: string | null = null;
 	/** this run (since the page or mode was opened) */
@@ -124,17 +123,17 @@
 
 	function onstop(r: TimerResult) {
 		if (!current) return;
-		const c = current.c;
+		const { c, scramble } = current;
 		const timeMs = r.penalty === 'dnf' ? null : r.timeMs;
-		history = [{ c, timeMs }, ...history].slice(0, 12);
+		history = [{ c, scramble, timeMs }, ...history].slice(0, 12);
 		if (timeMs === null) run.dnfs++;
 		else run.times.push(timeMs);
 		if (mode === 'learn') {
-			lastResult = { c, timeMs, suggested: suggestGrade(timeMs, target, peeked), graded: null, prevCard: null, attempt: null };
+			lastResult = { c, scramble, timeMs, suggested: suggestGrade(timeMs, target, peeked), graded: null, prevCard: null, attempt: null };
 			if (settings.autoGrade) grade(lastResult.suggested);
 			else awaitingGrade = true;
 		} else {
-			lastResult = { c, timeMs, suggested: 3, graded: null, prevCard: null, attempt: record(c, timeMs, null) };
+			lastResult = { c, scramble, timeMs, suggested: 3, graded: null, prevCard: null, attempt: record(c, timeMs, null) };
 			next();
 		}
 	}
@@ -190,10 +189,10 @@
 
 	function dontKnow() {
 		if (!current || awaitingGrade) return;
-		const c = current.c;
-		history = [{ c, timeMs: null }, ...history].slice(0, 12);
+		const { c, scramble } = current;
+		history = [{ c, scramble, timeMs: null }, ...history].slice(0, 12);
 		run.dnfs++;
-		lastResult = { c, timeMs: null, suggested: 1, graded: null, prevCard: null, attempt: null };
+		lastResult = { c, scramble, timeMs: null, suggested: 1, graded: null, prevCard: null, attempt: null };
 		if (settings.autoGrade) grade(1);
 		else awaitingGrade = true;
 	}
@@ -257,7 +256,6 @@
 		if (m < 1440) return `again in ${Math.round(m / 60)} h`;
 		return `again in ${Math.round(m / 1440)} d`;
 	};
-	const showDiagram = $derived(settings.showCase || peeked);
 </script>
 
 <svelte:head>
@@ -295,14 +293,7 @@
 		<div class="grid">
 			<section class="solve-col" aria-label="Current case">
 				<div class="panel case-card fade-when-timing" data-enter="2">
-					<div class="case-card__diagram" aria-live="polite">
-						{#if current && showDiagram}
-							<LastLayer state={caseStateCached(current.c)} set={set} size={112} label="Current case" />
-						{:else}
-							<div class="hidden-case" aria-label="Case hidden">?</div>
-						{/if}
-					</div>
-					<div class="case-card__text">
+					<div class="case-card__text" aria-live="polite">
 						<p class="label">Scramble{loading ? ' · loading' : ''}</p>
 						<p class="scramble">{current?.scramble ?? ' '}</p>
 						{#if mode === 'learn' && current && peeked && !awaitingGrade}
@@ -312,10 +303,6 @@
 				</div>
 
 				<div class="toolbar fade-when-timing">
-					<label class="switch">
-						<input type="checkbox" checked={settings.showCase} onchange={(e) => updateSettings({ showCase: e.currentTarget.checked })} />
-						<span>Show case before solving</span>
-					</label>
 					<span class="spacer"></span>
 					{#if mode === 'learn'}
 						<button class="btn btn--secondary btn--sm" onclick={() => (peeked = true)} disabled={peeked || awaitingGrade}>Show alg <kbd>H</kbd></button>
@@ -358,8 +345,17 @@
 					<div class="progress panel" data-enter="3">
 						<div class="progress__head">
 							<p><span class="mono progress__n">{mastery.review}</span> <span class="muted">of {pool.length} known</span></p>
-							<span class="label">{counts.due ? `${counts.due} due now` : 'Nothing due'}</span>
+							<div class="segmented pool" role="group" aria-label="Learn from">
+								<button aria-pressed={settings.learnPool === 'all'} onclick={() => updateSettings({ learnPool: 'all' })}>All</button>
+								<button
+									aria-pressed={settings.learnPool === 'selected'}
+									onclick={() => updateSettings({ learnPool: 'selected' })}
+									disabled={!selected.length}
+									title={selected.length ? undefined : 'No cases selected yet'}>Selected · {selected.length}</button
+								>
+							</div>
 						</div>
+						<p class="label">{counts.due ? `${counts.due} due now` : 'Nothing due'}</p>
 						<MasteryBar counts={mastery} />
 						<ul class="case-map" aria-label="Cases by status">
 							{#each pool as c (c.id)}
@@ -389,6 +385,10 @@
 						<div class="result__head">
 							<span class="label">Last case</span>
 							<span class="mono time">{lastResult.timeMs === null ? 'not solved' : formatTime(lastResult.timeMs)}</span>
+						</div>
+						<div class="last-scramble">
+							<p class="label">Scramble</p>
+							<p class="scramble scramble--sm">{lastResult.scramble}</p>
 						</div>
 						<CaseInfo c={lastResult.c} size={120} />
 						<dl class="mini">
@@ -445,7 +445,7 @@
 					</div>
 				{:else}
 					<div class="panel result placeholder">
-						<p class="muted">Solve the case. Its name, algorithms and note show up here.</p>
+						<p class="muted">Solve the case. Its scramble, name, algorithms and note show up here.</p>
 					</div>
 				{/if}
 
@@ -454,21 +454,12 @@
 						<p class="label">This run</p>
 						<ol>
 							{#each history.slice(1) as h, i (i)}
-								<li><span>{h.c.name}</span><span class="mono">{h.timeMs === null ? '–' : formatTime(h.timeMs)}</span></li>
+								<li title={h.scramble}><span>{h.c.name}</span><span class="mono">{h.timeMs === null ? '–' : formatTime(h.timeMs)}</span></li>
 							{/each}
 						</ol>
 					</div>
 				{/if}
 
-				{#if mode === 'learn'}
-					<div class="pool">
-						<span class="label">Learn from</span>
-						<div class="segmented">
-							<button aria-pressed={settings.learnPool === 'all'} onclick={() => updateSettings({ learnPool: 'all' })}>All cases</button>
-							<button aria-pressed={settings.learnPool === 'selected'} onclick={() => updateSettings({ learnPool: 'selected' })} disabled={!selected.length}>Selected</button>
-						</div>
-					</div>
-				{/if}
 			</aside>
 		</div>
 	{/if}
@@ -493,23 +484,10 @@
 		padding: var(--s-5);
 		align-items: center;
 	}
-	.case-card__diagram {
-		flex: none;
-	}
 	.case-card__text {
 		min-width: 0;
 		display: grid;
 		gap: var(--s-1);
-	}
-	.hidden-case {
-		width: 112px;
-		height: 112px;
-		display: grid;
-		place-items: center;
-		border-radius: var(--r-md);
-		border: 1px dashed color-mix(in oklab, var(--ink) 30%, transparent);
-		font: 500 32px var(--font-mono);
-		color: var(--muted);
 	}
 	.peek {
 		margin-top: var(--s-2);
@@ -540,8 +518,9 @@
 	}
 	.progress__head {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--s-3);
 	}
 	.progress__n {
@@ -679,11 +658,17 @@
 		padding: 6px 0;
 		border-top: 1px solid var(--line);
 	}
-	.pool {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--s-3);
+	.progress__head .pool {
+		flex: none;
+	}
+	.scramble--sm {
+		font-size: 15px;
+	}
+	.last-scramble {
+		display: grid;
+		gap: var(--s-1);
+		padding-bottom: var(--s-3);
+		border-bottom: 1px solid var(--line);
 	}
 	.empty {
 		padding: var(--s-7) var(--s-6);
