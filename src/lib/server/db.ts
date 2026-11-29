@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { DEFAULT_SETTINGS, type Settings } from '#lib/settings.ts';
 import type { Card } from '#lib/srs.ts';
 import type { Penalty } from '#lib/stats.ts';
+import { parseAnalysis, type SolveAnalysis } from '#lib/analysis.ts';
 
 export const dataDir = process.env.DATA_DIR ?? './data';
 const dir = dataDir;
@@ -67,6 +68,10 @@ CREATE TABLE IF NOT EXISTS cross_attempts (
 if (!(db.prepare(`PRAGMA table_info(attempts)`).all() as { name: string }[]).some((c) => c.name === 'prev_card'))
 	db.exec(`ALTER TABLE attempts ADD COLUMN prev_card TEXT`);
 
+// solves.analysis: the camera's reading of the solve (JSON), when it was filmed
+if (!(db.prepare(`PRAGMA table_info(solves)`).all() as { name: string }[]).some((c) => c.name === 'analysis'))
+	db.exec(`ALTER TABLE solves ADD COLUMN analysis TEXT`);
+
 // ---------- settings ----------
 export function getSettings(): Settings {
 	const row = db.prepare(`SELECT value FROM settings WHERE key = 'app'`).get() as { value: string } | undefined;
@@ -96,6 +101,18 @@ export interface Solve {
 	scramble: string;
 	comment: string;
 	created_at: number;
+	analysis: SolveAnalysis | null;
+}
+
+type SolveRow = Omit<Solve, 'analysis'> & { analysis: string | null };
+function fromRow(r: SolveRow): Solve {
+	let analysis: SolveAnalysis | null = null;
+	try {
+		analysis = r.analysis ? parseAnalysis(JSON.parse(r.analysis)) : null;
+	} catch {
+		/* unreadable: as if not filmed */
+	}
+	return { ...r, analysis };
 }
 
 export function listSessions(): Session[] {
@@ -123,18 +140,22 @@ export function deleteSession(id: number) {
 	db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
 }
 export function listSolves(sessionId: number): Solve[] {
-	return db
-		.prepare(`SELECT * FROM solves WHERE session_id = ? ORDER BY created_at ASC, id ASC`)
-		.all(sessionId) as unknown as Solve[];
+	return (
+		db.prepare(`SELECT * FROM solves WHERE session_id = ? ORDER BY created_at ASC, id ASC`).all(sessionId) as unknown as SolveRow[]
+	).map(fromRow);
 }
-export function addSolve(s: Omit<Solve, 'id' | 'created_at' | 'comment'> & { created_at?: number }): Solve {
+export function addSolve(
+	s: Omit<Solve, 'id' | 'created_at' | 'comment' | 'analysis'> & { created_at?: number; analysis?: SolveAnalysis | null }
+): Solve {
 	const created_at = s.created_at ?? Date.now();
+	const analysis = s.analysis ?? null;
 	const r = db
-		.prepare(`INSERT INTO solves (session_id, time_ms, penalty, scramble, created_at) VALUES (?, ?, ?, ?, ?)`)
-		.run(s.session_id, Math.round(s.time_ms), s.penalty, s.scramble, created_at);
-	return { ...s, id: Number(r.lastInsertRowid), comment: '', created_at };
+		.prepare(`INSERT INTO solves (session_id, time_ms, penalty, scramble, created_at, analysis) VALUES (?, ?, ?, ?, ?, ?)`)
+		.run(s.session_id, Math.round(s.time_ms), s.penalty, s.scramble, created_at, analysis ? JSON.stringify(analysis) : null);
+	return { ...s, id: Number(r.lastInsertRowid), comment: '', created_at, analysis };
 }
-export function updateSolve(id: number, patch: { penalty?: Penalty; comment?: string }) {
+export function updateSolve(id: number, patch: { penalty?: Penalty; comment?: string; analysis?: SolveAnalysis }) {
+	if (patch.analysis) db.prepare(`UPDATE solves SET analysis = ? WHERE id = ?`).run(JSON.stringify(patch.analysis), id);
 	if (patch.penalty) db.prepare(`UPDATE solves SET penalty = ? WHERE id = ?`).run(patch.penalty, id);
 	if (patch.comment !== undefined) db.prepare(`UPDATE solves SET comment = ? WHERE id = ?`).run(patch.comment, id);
 }

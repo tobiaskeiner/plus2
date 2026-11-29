@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { db, dataDir, getSettings } from './db.ts';
 import { DEFAULT_SETTINGS, type Settings } from '#lib/settings.ts';
-import { BACKUP_VERSION, type Backup, type ImportCounts } from '#lib/backup.ts';
+import { BACKUP_VERSION, type Backup, type BackupSolve, type ImportCounts } from '#lib/backup.ts';
 
 export type ImportMode = 'merge' | 'replace';
 
@@ -15,7 +15,15 @@ export function exportBackup(): Backup {
 		exported_at: Date.now(),
 		settings: getSettings() as unknown as Record<string, unknown>,
 		sessions: all(`SELECT id, name, created_at FROM sessions ORDER BY id`),
-		solves: all(`SELECT session_id, time_ms, penalty, scramble, comment, created_at FROM solves ORDER BY id`),
+		solves: all<BackupSolve & { analysis: string | null }>(
+			`SELECT session_id, time_ms, penalty, scramble, comment, created_at, analysis FROM solves ORDER BY id`
+		).map(({ analysis, ...s }) => {
+			try {
+				return analysis ? { ...s, analysis: JSON.parse(analysis) } : s;
+			} catch {
+				return s;
+			}
+		}),
 		cards: all(`SELECT set_name, case_id, ease, interval_min, due, reps, lapses, seen FROM cards ORDER BY set_name, case_id`),
 		attempts: all(`SELECT id, set_name, case_id, mode, time_ms, grade, prev_card, created_at FROM attempts ORDER BY id`),
 		cross_attempts: all(`SELECT face, scramble, optimal, time_ms, created_at FROM cross_attempts ORDER BY id`)
@@ -64,8 +72,8 @@ function replace(b: Backup): ImportCounts {
 	db.exec(`DELETE FROM solves; DELETE FROM sessions; DELETE FROM cards; DELETE FROM attempts; DELETE FROM cross_attempts; DELETE FROM settings;`);
 	const ses = db.prepare(`INSERT INTO sessions (id, name, created_at) VALUES (?, ?, ?)`);
 	for (const s of b.sessions) ses.run(s.id, s.name, s.created_at);
-	const sol = db.prepare(`INSERT INTO solves (session_id, time_ms, penalty, scramble, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)`);
-	for (const s of b.solves) sol.run(s.session_id, s.time_ms, s.penalty, s.scramble, s.comment, s.created_at);
+	const sol = db.prepare(`INSERT INTO solves (session_id, time_ms, penalty, scramble, comment, created_at, analysis) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+	for (const s of b.solves) sol.run(s.session_id, s.time_ms, s.penalty, s.scramble, s.comment, s.created_at, s.analysis ? JSON.stringify(s.analysis) : null);
 	insertCards(b, false);
 	const att = db.prepare(
 		`INSERT INTO attempts (id, set_name, case_id, mode, time_ms, grade, prev_card, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -104,11 +112,11 @@ function merge(b: Backup): ImportCounts {
 	}
 
 	const solveExists = db.prepare(`SELECT 1 FROM solves WHERE session_id = ? AND created_at = ? AND time_ms = ?`);
-	const sol = db.prepare(`INSERT INTO solves (session_id, time_ms, penalty, scramble, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)`);
+	const sol = db.prepare(`INSERT INTO solves (session_id, time_ms, penalty, scramble, comment, created_at, analysis) VALUES (?, ?, ?, ?, ?, ?, ?)`);
 	for (const s of b.solves) {
 		const sid = idMap.get(s.session_id)!;
 		if (solveExists.get(sid, s.created_at, s.time_ms)) continue;
-		sol.run(sid, s.time_ms, s.penalty, s.scramble, s.comment, s.created_at);
+		sol.run(sid, s.time_ms, s.penalty, s.scramble, s.comment, s.created_at, s.analysis ? JSON.stringify(s.analysis) : null);
 		counts.solves++;
 	}
 

@@ -3,6 +3,7 @@
  * an import and the server can validate it with the same code.
  */
 import type { Penalty } from './stats';
+import { parseAnalysis, type SolveAnalysis } from './analysis';
 
 export const BACKUP_VERSION = 1;
 
@@ -18,6 +19,8 @@ export interface BackupSolve {
 	scramble: string;
 	comment: string;
 	created_at: number;
+	/** the camera's reading of the solve, when it was filmed */
+	analysis?: SolveAnalysis | null;
 }
 export interface BackupCard {
 	set_name: string;
@@ -112,7 +115,16 @@ function parsePlus2(raw: Record<string, unknown>): Backup {
 		if (!PENALTIES.includes(penalty)) throw new ImportError(`solve ${i + 1} has an unknown penalty`);
 		const time_ms = int(s.time_ms, `solve ${i + 1} time`);
 		if (time_ms < 0) throw new ImportError(`solve ${i + 1} has a negative time`);
-		return { session_id, time_ms, penalty, scramble: text(s.scramble), comment: text(s.comment), created_at: int(s.created_at, `solve ${i + 1} date`) };
+		const analysis = parseAnalysis(s.analysis);
+		return {
+			session_id,
+			time_ms,
+			penalty,
+			scramble: text(s.scramble),
+			comment: text(s.comment),
+			created_at: int(s.created_at, `solve ${i + 1} date`),
+			...(analysis ? { analysis } : {})
+		};
 	});
 
 	const cards = list(raw.cards, 'cards').map((c, i): BackupCard => {
