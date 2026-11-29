@@ -90,7 +90,7 @@ export function aheadWeight(c: Card, now: number): number {
 /**
  * Pick the next case:
  *  1. due cards first (earliest due),
- *  2. a new card, but only while fewer than `maxLearning` cases are still being learned,
+ *  2. a random new card (not in list order, so the easy ones don't all come first), but only while fewer than `maxLearning` cases are still being learned,
  *  3. otherwise practise ahead: a weighted random pick over all seen cases, favouring
  *     ones you struggled with (see `aheadWeight`), then any new card.
  * A case shown in the last `gap` picks (up to 3, fewer for tiny pools) is skipped, so
@@ -115,7 +115,8 @@ export function pickNext(
 	// count learning cases over the whole pool (including the recent ones)
 	const learningCount = caseIds.filter((id) => status(cards.get(id)) === 'learning').length;
 	const fresh = pool.filter((id) => (cards.get(id)?.seen ?? 0) === 0);
-	if (fresh.length && learningCount < maxLearning) return { id: fresh[0], reason: 'new' };
+	const randomFresh = () => fresh[Math.floor(rng() * fresh.length)];
+	if (fresh.length && learningCount < maxLearning) return { id: randomFresh(), reason: 'new' };
 	if (seen.length) {
 		const weights = seen.map((id) => aheadWeight(cards.get(id)!, now));
 		let r = rng() * weights.reduce((a, b) => a + b, 0);
@@ -125,5 +126,5 @@ export function pickNext(
 		}
 		return { id: seen[seen.length - 1], reason: 'ahead' };
 	}
-	return { id: fresh[0] ?? pool[0], reason: 'new' };
+	return { id: fresh.length ? randomFresh() : pool[0], reason: 'new' };
 }
