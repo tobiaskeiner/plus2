@@ -1,15 +1,17 @@
 import { json, error } from '@sveltejs/kit';
-import { getCards, saveCard, resetCards, addAttempt, caseStats, getAttempt, lastAttemptId, updateAttempt } from '#lib/server/db.ts';
+import { getCards, getCard, saveCard, resetCards, addAttempt, caseStats, getAttempt, lastAttemptId, updateAttempt } from '#lib/server/db.ts';
 import { findCase } from '#lib/cube/algs.ts';
 import { newCard, schedule, type Card, type Grade } from '#lib/srs.ts';
+import { readJson } from '#lib/server/http.ts';
 import type { RequestHandler } from './$types';
 
 const checkSet = (s: string) => {
 	if (s !== 'oll' && s !== 'pll') error(404, 'unknown set');
 	return s;
 };
+const MODES = ['random', 'learn', 'selected'];
 const toGrade = (g: unknown) => ([1, 2, 3, 4].includes(g as number) ? (g as Grade) : null);
-const statFor = (set: string, caseId: string) => caseStats(set).find((s) => s.case_id === caseId) ?? null;
+const statFor = (set: string, caseId: string) => caseStats(set, caseId)[0] ?? null;
 
 export const GET: RequestHandler = ({ params }) => {
 	const set = checkSet(params.set);
@@ -19,19 +21,21 @@ export const GET: RequestHandler = ({ params }) => {
 /** Record an attempt; with a grade the case is rescheduled. */
 export const POST: RequestHandler = async ({ params, request }) => {
 	const set = checkSet(params.set);
-	const b = await request.json();
-	if (!findCase(set, b.caseId)) error(400, 'unknown case');
-	const time = typeof b.timeMs === 'number' ? b.timeMs : null;
+	const b = await readJson(request);
+	const caseId = typeof b.caseId === 'string' ? b.caseId : '';
+	if (!findCase(set, caseId)) error(400, 'unknown case');
+	const time = typeof b.timeMs === 'number' && Number.isFinite(b.timeMs) && b.timeMs >= 0 ? b.timeMs : null;
+	const mode = MODES.includes(b.mode as string) ? (b.mode as string) : 'random';
 	const grade = toGrade(b.grade);
 	let card: Card | null = null;
 	let prev: Card | null = null;
 	if (grade) {
-		prev = getCards(set).find((c) => c.case_id === b.caseId) ?? newCard(b.caseId);
+		prev = getCard(set, caseId) ?? newCard(caseId);
 		card = schedule(prev, grade);
 		saveCard(set, card);
 	}
-	const id = addAttempt(set, b.caseId, String(b.mode ?? 'random'), time, grade, prev);
-	return json({ id, card, stats: statFor(set, b.caseId) });
+	const id = addAttempt(set, caseId, mode, time, grade, prev);
+	return json({ id, card, stats: statFor(set, caseId) });
 };
 
 /**
@@ -40,7 +44,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
  */
 export const PATCH: RequestHandler = async ({ params, request }) => {
 	const set = checkSet(params.set);
-	const b = await request.json();
+	const b = await readJson(request);
 	const a = getAttempt(Number(b.id));
 	if (!a || a.set_name !== set) error(404, 'unknown attempt');
 	if (lastAttemptId(set, a.case_id) !== a.id) error(409, 'only the newest attempt of a case can be changed');

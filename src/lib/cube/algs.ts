@@ -175,6 +175,5 @@ export const PLL: AlgCase[] = [
 	pll('gd', 'G perms', 'Gd', 18, ["D' (R U R' U') D (R2 U' R U') (R' U R' U) R2 [U]", "(R U R') y' (R2 u' R U') (R' U R' u) R2"])
 ];
 
-export const ALL_CASES = [...OLL, ...PLL];
 export const casesFor = (set: AlgSet) => (set === 'oll' ? OLL : PLL);
 export const findCase = (set: AlgSet, id: string) => casesFor(set).find((c) => c.id === id);

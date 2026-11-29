@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { db, dataDir, getSettings } from './db.ts';
-import { DEFAULT_SETTINGS, type Settings } from '#lib/settings.ts';
+import { cleanSettings, DEFAULT_SETTINGS, type Settings } from '#lib/settings.ts';
 import { BACKUP_VERSION, type Backup, type BackupSolve, type ImportCounts } from '#lib/backup.ts';
 
 export type ImportMode = 'merge' | 'replace';
@@ -39,10 +39,8 @@ export function snapshot(reason: string): string {
 	return name;
 }
 
-function cleanSettings(raw: Record<string, unknown> | null, sessionIds: Set<number>): Settings {
-	const next: Record<string, unknown> = { ...DEFAULT_SETTINGS };
-	if (raw) for (const k of Object.keys(DEFAULT_SETTINGS)) if (k in raw) next[k] = raw[k];
-	const s = next as unknown as Settings;
+function restoredSettings(raw: Record<string, unknown> | null, sessionIds: Set<number>): Settings {
+	const s: Settings = { ...DEFAULT_SETTINGS, ...cleanSettings(raw) };
 	if (s.activeSession !== null && !sessionIds.has(s.activeSession)) s.activeSession = null;
 	return s;
 }
@@ -82,7 +80,7 @@ function replace(b: Backup): ImportCounts {
 	const cro = db.prepare(`INSERT INTO cross_attempts (face, scramble, optimal, time_ms, created_at) VALUES (?, ?, ?, ?, ?)`);
 	for (const a of b.cross_attempts) cro.run(a.face, a.scramble, a.optimal, a.time_ms, a.created_at);
 
-	const settings = cleanSettings(b.settings, new Set(b.sessions.map((s) => s.id)));
+	const settings = restoredSettings(b.settings, new Set(b.sessions.map((s) => s.id)));
 	db.prepare(`INSERT INTO settings (key, value) VALUES ('app', ?)`).run(JSON.stringify(settings));
 	return {
 		sessions: b.sessions.length,

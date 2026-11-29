@@ -93,20 +93,23 @@
 		return findCase(set, choices[Math.floor(Math.random() * choices.length)])!;
 	}
 
+	let nextSeq = 0;
 	async function next() {
 		const c = chooseCase();
+		const seq = ++nextSeq;
 		peeked = false;
 		if (!c) {
 			current = null;
+			loading = false;
 			return;
 		}
 		lastId = c.id;
 		loading = true;
 		try {
 			const r = await fetchScramble(set, c.id, settings.ollRandomPll);
-			current = { c, scramble: r.scramble };
+			if (seq === nextSeq) current = { c, scramble: r.scramble }; // a later next() wins
 		} finally {
-			loading = false;
+			if (seq === nextSeq) loading = false;
 		}
 	}
 

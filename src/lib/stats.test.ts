@@ -21,6 +21,9 @@ describe('averages', () => {
 		expect(formatTime(9876)).toBe('9.88');
 		expect(formatTime(65432)).toBe('1:05.43');
 		expect(formatTime(DNF)).toBe('DNF');
+		expect(formatTime(59996)).toBe('1:00.00');
+		expect(formatTime(119999)).toBe('2:00.00');
+		expect(formatTime(9994)).toBe('9.99');
 	});
 });
 

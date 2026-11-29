@@ -78,7 +78,9 @@ export function sessionStats(solves: SolveLike[]) {
 export function formatTime(ms: number | null | undefined, digits = 2): string {
 	if (ms === null || ms === undefined) return '–';
 	if (ms === DNF) return 'DNF';
-	const total = ms / 1000;
+	// round first, so 59.996 s reads 1:00.00 and not 60.00
+	const scale = 10 ** digits;
+	const total = Math.round((ms / 1000) * scale) / scale;
 	const m = Math.floor(total / 60);
 	const s = total - m * 60;
 	const sec = s.toFixed(digits);
@@ -90,11 +92,4 @@ export function formatSolve(s: SolveLike): string {
 	if (s.penalty === 'dnf') return `DNF`;
 	const t = formatTime(effective(s));
 	return s.penalty === '+2' ? `${t}+` : t;
-}
-
-export function median(xs: number[]): number | null {
-	if (!xs.length) return null;
-	const s = xs.slice().sort((a, b) => a - b);
-	const m = s.length >> 1;
-	return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }

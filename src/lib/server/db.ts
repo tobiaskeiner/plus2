@@ -1,16 +1,15 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEFAULT_SETTINGS, type Settings } from '#lib/settings.ts';
+import { cleanSettings, DEFAULT_SETTINGS, type Settings } from '#lib/settings.ts';
 import type { Card } from '#lib/srs.ts';
 import type { Penalty } from '#lib/stats.ts';
 import { parseAnalysis, type SolveAnalysis } from '#lib/analysis.ts';
 
 export const dataDir = process.env.DATA_DIR ?? './data';
-const dir = dataDir;
-mkdirSync(dir, { recursive: true });
+mkdirSync(dataDir, { recursive: true });
 
-export const db = new DatabaseSync(join(dir, 'plus2.db'));
+export const db = new DatabaseSync(join(dataDir, 'plus2.db'));
 db.exec(`
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -75,11 +74,17 @@ if (!(db.prepare(`PRAGMA table_info(solves)`).all() as { name: string }[]).some(
 // ---------- settings ----------
 export function getSettings(): Settings {
 	const row = db.prepare(`SELECT value FROM settings WHERE key = 'app'`).get() as { value: string } | undefined;
-	const stored = row ? JSON.parse(row.value) : {};
+	let stored: Partial<Settings> = {};
+	try {
+		stored = row ? cleanSettings(JSON.parse(row.value)) : {};
+	} catch {
+		/* unreadable: the defaults */
+	}
 	return { ...DEFAULT_SETTINGS, ...stored, selected: { ...DEFAULT_SETTINGS.selected, ...(stored.selected ?? {}) } };
 }
-export function saveSettings(patch: Partial<Settings>): Settings {
-	const next = { ...getSettings(), ...patch };
+/** Merges the valid keys of `patch` into the stored settings; anything else is ignored. */
+export function saveSettings(patch: unknown): Settings {
+	const next = { ...getSettings(), ...cleanSettings(patch) };
 	db.prepare(`INSERT INTO settings (key, value) VALUES ('app', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(
 		JSON.stringify(next)
 	);
@@ -133,6 +138,9 @@ export function createSession(name: string): Session {
 	const r = db.prepare(`INSERT INTO sessions (name, created_at) VALUES (?, ?)`).run(name, now);
 	return { id: Number(r.lastInsertRowid), name, created_at: now, count: 0 };
 }
+export function sessionExists(id: number): boolean {
+	return !!db.prepare(`SELECT 1 FROM sessions WHERE id = ?`).get(id);
+}
 export function renameSession(id: number, name: string) {
 	db.prepare(`UPDATE sessions SET name = ? WHERE id = ?`).run(name, id);
 }
@@ -168,6 +176,11 @@ export function getCards(set: string): Card[] {
 	return db
 		.prepare(`SELECT case_id, ease, interval_min, due, reps, lapses, seen FROM cards WHERE set_name = ?`)
 		.all(set) as unknown as Card[];
+}
+export function getCard(set: string, caseId: string): Card | undefined {
+	return db
+		.prepare(`SELECT case_id, ease, interval_min, due, reps, lapses, seen FROM cards WHERE set_name = ? AND case_id = ?`)
+		.get(set, caseId) as unknown as Card | undefined;
 }
 export function saveCard(set: string, c: Card) {
 	db.prepare(
@@ -223,21 +236,36 @@ export function lastAttemptId(set: string, caseId: string): number | null {
 export function updateAttempt(id: number, timeMs: number | null, grade: number | null) {
 	db.prepare(`UPDATE attempts SET time_ms = ?, grade = ? WHERE id = ?`).run(timeMs === null ? null : Math.round(timeMs), grade, id);
 }
-export function caseStats(set: string): CaseStat[] {
+/** Per-case attempt stats of a set (or of one case of it), in one pass over the attempts. */
+export function caseStats(set: string, caseId?: string): CaseStat[] {
 	const rows = db
 		.prepare(
-			`SELECT case_id, COUNT(time_ms) AS count, MIN(time_ms) AS best, AVG(time_ms) AS avg FROM attempts
-			 WHERE set_name = ? GROUP BY case_id`
+			`SELECT case_id, time_ms, ROW_NUMBER() OVER (PARTITION BY case_id ORDER BY id DESC) AS n,
+			   SUM(time_ms IS NOT NULL) OVER (PARTITION BY case_id ORDER BY id DESC) AS timed
+			 FROM attempts WHERE set_name = ? AND (? IS NULL OR case_id = ?) ORDER BY case_id, id DESC`
 		)
-		.all(set) as unknown as CaseStat[];
-	const recent = db.prepare(
-		`SELECT AVG(time_ms) AS r FROM (SELECT time_ms FROM attempts WHERE set_name = ? AND case_id = ? AND time_ms IS NOT NULL ORDER BY id DESC LIMIT 5)`
-	);
-	const last = db.prepare(`SELECT time_ms FROM attempts WHERE set_name = ? AND case_id = ? ORDER BY id DESC LIMIT 20`);
-	return rows.map((r) => ({
-		...r,
-		recent: (recent.get(set, r.case_id) as { r: number | null }).r,
-		last: (last.all(set, r.case_id) as { time_ms: number | null }[]).map((x) => x.time_ms).reverse()
+		.all(set, caseId ?? null, caseId ?? null) as { case_id: string; time_ms: number | null; n: number; timed: number }[];
+	const by = new Map<string, { stat: CaseStat; sum: number; recentSum: number; recentN: number }>();
+	for (const r of rows) {
+		let e = by.get(r.case_id);
+		if (!e) {
+			e = { stat: { case_id: r.case_id, count: 0, best: null, avg: null, recent: null, last: [] }, sum: 0, recentSum: 0, recentN: 0 };
+			by.set(r.case_id, e);
+		}
+		if (r.n <= 20) e.stat.last.unshift(r.time_ms);
+		if (r.time_ms === null) continue;
+		e.stat.count++;
+		e.sum += r.time_ms;
+		e.stat.best = e.stat.best === null ? r.time_ms : Math.min(e.stat.best, r.time_ms);
+		if (r.timed <= 5) {
+			e.recentSum += r.time_ms;
+			e.recentN++;
+		}
+	}
+	return [...by.values()].map(({ stat, sum, recentSum, recentN }) => ({
+		...stat,
+		avg: stat.count ? sum / stat.count : null,
+		recent: recentN ? recentSum / recentN : null
 	}));
 }
 

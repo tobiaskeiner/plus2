@@ -2,16 +2,12 @@ import { error, json } from '@sveltejs/kit';
 import { ImportError, parseImport } from '#lib/backup.ts';
 import { importBackup, snapshot, type ImportMode } from '#lib/server/backup.ts';
 import { getSettings } from '#lib/server/db.ts';
+import { readJson } from '#lib/server/http.ts';
 import type { RequestHandler } from './$types';
 
 /** Body: { mode: 'merge' | 'replace', data: <the file's JSON> } */
 export const POST: RequestHandler = async ({ request }) => {
-	let body: { mode?: unknown; data?: unknown };
-	try {
-		body = await request.json();
-	} catch {
-		error(400, 'The request is not JSON.');
-	}
+	const body = await readJson(request);
 	const mode = body.mode as ImportMode;
 	if (mode !== 'merge' && mode !== 'replace') error(400, 'mode must be merge or replace');
 

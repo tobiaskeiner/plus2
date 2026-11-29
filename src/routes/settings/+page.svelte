@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { settings, updateSettings } from '#lib/state.svelte.ts';
+	import { settings, updateSettings, initSettings } from '#lib/state.svelte.ts';
 	import { COLOR_OF } from '#lib/cube/cross.ts';
 	import type { Face } from '#lib/cube/cube.ts';
 	import { invalidateAll } from '$app/navigation';
-	import { initSettings } from '#lib/state.svelte.ts';
 	import { countBackup, ImportError, parseImport, type ImportCounts, type ParsedImport } from '#lib/backup.ts';
 	import type { Settings } from '#lib/settings.ts';
 	import { onMount } from 'svelte';

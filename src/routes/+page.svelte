@@ -98,8 +98,20 @@
 			penalty: r.penalty,
 			scramble: used
 		});
-		solves = solves.map((s) => (s.id === temp.id ? saved : s));
-		if (detail?.id === temp.id) detail = saved;
+		// a delete, +2, DNF or comment made while the solve was being saved still counts
+		if (removedUnsaved.delete(temp.id)) {
+			if (reading?.id === temp.id) reading = null;
+			await api.del(`/api/solves/${saved.id}`);
+			return;
+		}
+		const local = solves.find((s) => s.id === temp.id);
+		if (local) {
+			const current = { ...saved, penalty: local.penalty, comment: local.comment };
+			solves = solves.map((s) => (s.id === temp.id ? current : s));
+			if (detail?.id === temp.id) detail = current;
+			if (local.penalty !== saved.penalty || local.comment !== saved.comment)
+				await api.patch(`/api/solves/${saved.id}`, { penalty: local.penalty, comment: local.comment });
+		}
 		if (!filming) return;
 		if (reading?.id === temp.id) reading = { ...reading, id: saved.id };
 		try {
@@ -107,7 +119,7 @@
 			solves = solves.map((s) => (s.id === saved.id ? { ...s, analysis } : s));
 			if (detail?.id === saved.id) detail = { ...detail, analysis };
 			if (reading?.id === saved.id) reading = null;
-			if (solves.some((s) => s.id === saved.id)) await api.patch(`/api/solves/${saved.id}`, { analysis });
+			if (!removedSaved.has(saved.id)) await api.patch(`/api/solves/${saved.id}`, { analysis });
 		} catch (e) {
 			if (reading?.id === saved.id) reading = { id: saved.id, pending: false, error: e instanceof Error ? e.message : String(e) };
 		}
@@ -116,7 +128,8 @@
 	async function switchSession(id: number) {
 		activeId = id;
 		updateSettings({ activeSession: id });
-		solves = await api.get<Solve[]>(`/api/sessions/${id}/solves`);
+		const list = await api.get<Solve[]>(`/api/sessions/${id}/solves`);
+		if (activeId === id) solves = list; // a later switch wins
 	}
 
 	async function setPenalty(s: Solve, penalty: Penalty) {
@@ -126,10 +139,18 @@
 		if (s.id > 0) await api.patch(`/api/solves/${s.id}`, { penalty: p });
 	}
 
+	/** solves deleted before they were saved (temporary ids), and saved ones deleted while still being filmed */
+	const removedUnsaved = new Set<number>();
+	const removedSaved = new Set<number>();
 	async function remove(s: Solve) {
 		solves = solves.filter((x) => x.id !== s.id);
 		detail = null;
-		if (s.id > 0) await api.del(`/api/solves/${s.id}`);
+		if (s.id < 0) {
+			removedUnsaved.add(s.id);
+			return;
+		}
+		removedSaved.add(s.id);
+		await api.del(`/api/solves/${s.id}`);
 	}
 
 	async function saveComment(s: Solve, comment: string) {
