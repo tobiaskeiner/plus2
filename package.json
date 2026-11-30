@@ -32,7 +32,7 @@
 		"cubejs": "1.3.2"
 	},
 	"engines": {
-		"node": ">=22.5"
+		"node": ">=26"
 	},
 	"license": "GPL-3.0-or-later",
 	"description": "Self-hosted speedcubing timer with OLL, PLL and cross trainers",

@@ -8,8 +8,8 @@ The one rule to remember: **every UI change goes through the [taste skill](https
 
 You need:
 
-- **Node 22.5+** (plus2 uses the built-in `node:sqlite`; CI runs Node 24)
-- **pnpm 12** (`corepack enable` picks the version pinned in `package.json`)
+- **Node 26+** (the version in `.nvmrc`; plus2 uses the built-in `node:sqlite`)
+- **pnpm 12** (Node 25+ no longer ships corepack: run `npm install -g corepack && corepack enable` once, and it picks the version pinned in `package.json`)
 - **Chrome or Chromium** if you touch the UI, for the taste skill's checks and screenshots
 
 ```sh
