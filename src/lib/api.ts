@@ -14,7 +14,9 @@ export class ApiError extends Error {
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 	const res = await fetch(url, {
 		method,
-		headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+		// also on a bodiless DELETE: SvelteKit treats a write without a content type as a form
+		// submission and refuses it (403) unless ORIGIN is set, e.g. on http://localhost
+		headers: method !== 'GET' ? { 'content-type': 'application/json' } : undefined,
 		body: body !== undefined ? JSON.stringify(body) : undefined
 	});
 	if (!res.ok) throw new ApiError(`${method} ${url} failed: ${res.status}`, res.status);

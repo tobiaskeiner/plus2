@@ -29,7 +29,21 @@ CI runs these on every pull request, so run them locally first:
 pnpm check   # svelte-check / TypeScript
 pnpm test    # vitest: cube model, algorithms, cross solver, scrambles, stats, SRS, backups
 pnpm build   # production build
+pnpm test:e2e  # Playwright: builds, then drives the real app in Chromium
 ```
+
+### End-to-end tests
+
+`e2e/*.e2e.ts` run the production build (`node build`) in Chromium against a throwaway data folder, so your `./data` is never touched. Every test starts on an empty database. Run `pnpm exec playwright install chromium` once, then `pnpm test:e2e` (or `pnpm exec playwright test <file>` after a `pnpm build`). `--ui` and `--debug` help when one fails; traces of failed tests are in `test-results/`.
+
+A feature isn't covered until its **failure paths** are too. For every new flow, add tests for what the user sees when it goes wrong, not just when it works:
+
+- the server is down or times out (`breakRoute(page, url, 'abort')` or a 5xx): the "Waiting for the server" notice appears, nothing is lost, and "Try again" saves it
+- the server refuses it (4xx): the "server refused" notice, and no retry loop
+- invalid input, in the UI and straight against the API (`e2e/api.e2e.ts`): a clear 4xx with a reason, never a 500 and never a half-stored record
+- destructive actions ask for confirmation first
+
+The `page` fixture also fails a test on any uncaught exception in the page, so an error path that crashes instead of telling the user is caught too. Phone-only behaviour (touch) goes in `e2e/mobile.e2e.ts`, which runs on a Pixel 7 profile.
 
 ## Code conventions
 
@@ -89,7 +103,7 @@ Add before and after screenshots of the changed UI to the pull request, in light
 - **Branch** off `main` with a prefix that says what kind of change it is: `feat/…`, `fix/…`, `chore/…` or `docs/…` (for example `feat/camera-analysis`, `fix/srs-selection`).
 - **Commit messages** are short, imperative and say what the change does for the user, optionally with the area in front: `Trainer: introduce new cases in random order`, `Add data import and export to the settings page`.
 - **One topic per pull request.** Describe what changed and why, how you tested it, and add screenshots for UI changes. Update the README if you change a feature, setting or environment variable that it documents.
-- CI (`check`, `test`, `build`) must pass before a pull request is merged.
+- CI (`check`, `test`, `build`, `e2e`) must pass before a pull request is merged.
 
 ## Data and backups
 

@@ -5,7 +5,9 @@ export async function readJson(request: Request): Promise<Record<string, unknown
 	let b: unknown;
 	try {
 		b = await request.json();
-	} catch {
+	} catch (e) {
+		// a body over BODY_SIZE_LIMIT fails while it is read: say so instead of "not JSON"
+		if ((e as { status?: unknown } | null)?.status === 413) error(413, 'The request is larger than the server accepts.');
 		error(400, 'The request is not JSON.');
 	}
 	if (!b || typeof b !== 'object' || Array.isArray(b)) error(400, 'The request is not a JSON object.');
