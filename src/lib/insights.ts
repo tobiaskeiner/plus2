@@ -8,11 +8,16 @@ import type { AlgCase } from './cube/algs';
 export interface AttemptLike {
 	case_id: string;
 	mode: string;
-	/** null: not solved (DNF or "I don't know it") */
+	/** null: not solved (DNF or "I don't know it"), or solved without the timer */
 	time_ms: number | null;
 	grade: number | null;
+	/** 1: solved without the timer; counts as a try, not as a DNF */
+	untimed?: number;
 	created_at: number;
 }
+
+/** Not solved: no time, and not because the timer was off. */
+export const isDnf = (a: AttemptLike) => a.time_ms === null && !a.untimed;
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
@@ -32,7 +37,7 @@ export function recentVsPrev(times: (number | null)[], n = 5) {
 
 export interface CaseInsight {
 	id: string;
-	/** every attempt, DNFs included */
+	/** every attempt, DNFs and untimed ones included */
 	tries: number;
 	dnfs: number;
 	best: number | null;
@@ -41,7 +46,7 @@ export interface CaseInsight {
 	recent: number | null;
 	/** change of `recent` against the 5 before (ms, negative = faster) */
 	delta: number | null;
-	/** newest 20 attempts, oldest first, null for a DNF */
+	/** newest 20 timed attempts, oldest first, null for a DNF */
 	last: (number | null)[];
 	lastAt: number | null;
 }
@@ -56,7 +61,7 @@ export function caseInsights(attempts: AttemptLike[]): Map<string, CaseInsight> 
 	}
 	const out = new Map<string, CaseInsight>();
 	for (const [id, list] of by) {
-		const times = list.map((a) => a.time_ms);
+		const times = list.filter((a) => !a.untimed).map((a) => a.time_ms);
 		const solved = times.filter((t): t is number => t !== null);
 		const rv = recentVsPrev(times);
 		out.set(id, {
@@ -97,7 +102,7 @@ export function dailyMeans(attempts: AttemptLike[]): DayPoint[] {
 		.sort((a, b) => a[0] - b[0])
 		.map(([day, list]) => {
 			const solved = list.map((a) => a.time_ms).filter((t): t is number => t !== null);
-			return { day, tries: list.length, dnfs: list.length - solved.length, mean: mean(solved), cases: new Set(list.map((a) => a.case_id)).size };
+			return { day, tries: list.length, dnfs: list.filter(isDnf).length, mean: mean(solved), cases: new Set(list.map((a) => a.case_id)).size };
 		});
 }
 

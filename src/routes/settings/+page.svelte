@@ -222,6 +222,13 @@
 		<h2 id="train-h">F2L, OLL and PLL training</h2>
 		<div class="row">
 			<div>
+				<p class="name">Time trainer solves</p>
+				<p class="muted desc">Off: solve each case at your own pace and say how it went yourself. Untimed solves move Learn mode on but leave your times and DNF counts alone.</p>
+			</div>
+			<label class="switch"><input type="checkbox" checked={settings.trainTimer} onchange={(e) => set({ trainTimer: e.currentTarget.checked })} /><span class="sr-only">Time trainer solves</span></label>
+		</div>
+		<div class="row">
+			<div>
 				<p class="name">Grade Learn solves automatically</p>
 				<p class="muted desc">Takes the grade your time earns and moves straight to the next case. You can still change it or mark the solve wrong until the next solve.</p>
 			</div>

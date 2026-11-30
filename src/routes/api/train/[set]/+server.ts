@@ -34,12 +34,12 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		card = schedule(prev, grade);
 		saveCard(set, card);
 	}
-	const id = addAttempt(set, caseId, mode, time, grade, prev);
+	const id = addAttempt(set, caseId, mode, time, grade, prev, b.untimed === true);
 	return json({ id, card, stats: statFor(set, caseId) });
 };
 
 /**
- * Amend the newest attempt of a case: `dnf` drops its time, `grade` re-grades it.
+ * Amend the newest attempt of a case: `dnf` drops its time (an untimed attempt becomes a DNF), `grade` re-grades it.
  * A re-grade schedules again from the card as it was before that attempt.
  */
 export const PATCH: RequestHandler = async ({ params, request }) => {
@@ -58,7 +58,7 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
 		saveCard(set, card);
 		grade = nextGrade;
 	}
-	updateAttempt(a.id, time, grade);
+	updateAttempt(a.id, time, grade, b.dnf !== true && a.untimed === 1);
 	return json({ id: a.id, card, stats: statFor(set, a.case_id) });
 };
 

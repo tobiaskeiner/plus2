@@ -37,6 +37,24 @@ describe('caseStats', () => {
 	});
 });
 
+describe('untimed attempts', () => {
+	it('stay out of the stats and turn into a DNF when marked wrong', () => {
+		d.addAttempt('oll', 'u', 'learn', 2000, 3);
+		const id = d.addAttempt('oll', 'u', 'learn', null, 3, null, true);
+		expect(d.getAttempt(id)!.untimed).toBe(1);
+		expect(d.caseStats('oll', 'u')[0]).toMatchObject({ count: 1, last: [2000] });
+		expect(d.listAttempts('oll').filter((a) => a.case_id === 'u').map((a) => a.untimed)).toEqual([0, 1]);
+
+		d.updateAttempt(id, null, 1, false);
+		expect(d.getAttempt(id)!.untimed).toBe(0);
+		expect(d.caseStats('oll', 'u')[0].last).toEqual([2000, null]);
+	});
+	it('only a missing time can be untimed', () => {
+		const id = d.addAttempt('oll', 'v', 'random', 1500, null, null, true);
+		expect(d.getAttempt(id)!.untimed).toBe(0);
+	});
+});
+
 describe('settings', () => {
 	it('keeps only known keys of the right type', () => {
 		const s = d.saveSettings({ holdMs: 'x', theme: 'neon', inspection: true, junk: 1, selected: { oll: ['21', 3] }, activeSession: 1.5 });
