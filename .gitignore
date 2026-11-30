@@ -25,6 +25,11 @@ vite.config.ts.timestamp-*
 
 .taste-skill/
 shots/
+
+# Taste skill installed into the project (see CONTRIBUTING.md)
+/.agents/
+/.claude/skills/
+skills-lock.json
 /data
 
 # Private notes and source PDFs

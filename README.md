@@ -92,6 +92,10 @@ The test suite runs every algorithm through the cube simulator: each main algori
 
 SvelteKit (adapter-node) · Svelte 5 · TypeScript · SQLite via `node:sqlite` · [cubejs](https://github.com/ldez/cubejs) for the two-phase solver · a custom 54-facelet cube model, BFS cross solver and SVG diagram renderer.
 
+### Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). UI changes are made with the [taste skill](https://github.com/Leonxlnx/taste-skill).
+
 ## Credits
 
 - OLL case names, groups and notes from *How to Learn OLL in One Month* by CubeHead.
