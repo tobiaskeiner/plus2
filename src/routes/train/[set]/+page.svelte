@@ -7,7 +7,9 @@
 	import Sparkline from '#lib/components/Sparkline.svelte';
 	import { recentVsPrev, runProgress, statusCounts } from '#lib/insights.ts';
 	import { api, fetchScramble } from '#lib/api.ts';
-	import { casesFor, findCase, type AlgCase } from '#lib/cube/algs.ts';
+	import { algsFor, casesFor, findCase, type AlgCase } from '#lib/cube/algs.ts';
+	import { SLOT_LABEL, SLOT_NAME, SLOTS, type Slot } from '#lib/cube/f2l.ts';
+	import { targetFor } from '#lib/settings.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
 	import { formatTime } from '#lib/stats.ts';
 	import { GRADE_LABEL, newCard, pickNext, schedule, status, suggestGrade, type Card, type CardStatus, type Grade } from '#lib/srs.ts';
@@ -32,12 +34,13 @@
 	let cards = $state(new Map<string, Card>(init.cards.map((c) => [c.case_id, c])));
 	let stats = $state(new Map<string, CaseStat>(init.stats.map((s) => [s.case_id, s])));
 
-	let current = $state<{ c: AlgCase; scramble: string } | null>(null);
+	let current = $state<{ c: AlgCase; scramble: string; slot?: Slot } | null>(null);
 	let loading = $state(false);
 	let peeked = $state(false);
 	interface LastResult {
 		c: AlgCase;
 		scramble: string;
+		slot?: Slot;
 		timeMs: number | null;
 		suggested: Grade;
 		graded: Grade | null;
@@ -47,7 +50,7 @@
 		attempt: Promise<number> | null;
 	}
 	let lastResult = $state<LastResult | null>(null);
-	let history = $state<{ c: AlgCase; scramble: string; timeMs: number | null }[]>([]);
+	let history = $state<{ c: AlgCase; scramble: string; slot?: Slot; timeMs: number | null }[]>([]);
 	let awaitingGrade = $state(false);
 	let recentIds: string[] = []; // cases shown, newest first
 	/** this run (since the page or mode was opened) */
@@ -60,7 +63,7 @@
 		if (mode === 'learn' && settings.learnPool === 'selected' && selected.length) return all.filter((c) => selected.includes(c.id));
 		return all;
 	});
-	const target = $derived(set === 'oll' ? settings.ollTargetMs : settings.pllTargetMs);
+	const target = $derived(targetFor(settings, set));
 
 	const counts = $derived.by(() => {
 		const now = Date.now();
@@ -94,8 +97,9 @@
 	}
 
 	let nextSeq = 0;
-	async function next() {
-		const c = chooseCase();
+	/** Load the next case, or a new scramble for `same`. */
+	async function next(same?: AlgCase) {
+		const c = same ?? chooseCase();
 		const seq = ++nextSeq;
 		peeked = false;
 		if (!c) {
@@ -103,11 +107,11 @@
 			loading = false;
 			return;
 		}
-		recentIds = [c.id, ...recentIds.filter((id) => id !== c.id)].slice(0, 5);
+		if (!same) recentIds = [c.id, ...recentIds.filter((id) => id !== c.id)].slice(0, 5);
 		loading = true;
 		try {
-			const r = await fetchScramble(set, c.id, settings.ollRandomPll);
-			if (seq === nextSeq) current = { c, scramble: r.scramble }; // a later next() wins
+			const r = await fetchScramble(set, c.id, { randomPll: settings.ollRandomPll, slots: set === 'f2l' ? settings.f2lSlots : undefined });
+			if (seq === nextSeq) current = { c, scramble: r.scramble, slot: r.slot }; // a later next() wins
 		} finally {
 			if (seq === nextSeq) loading = false;
 		}
@@ -124,19 +128,28 @@
 		return res.id;
 	}
 
+	/** F2L: turn a slot on or off (one always stays on); the current case is set up again if its slot went. */
+	function toggleSlot(sl: Slot) {
+		const on = settings.f2lSlots.includes(sl);
+		if (on && settings.f2lSlots.length === 1) return;
+		const f2lSlots = on ? settings.f2lSlots.filter((x) => x !== sl) : SLOTS.filter((x) => x === sl || settings.f2lSlots.includes(x));
+		updateSettings({ f2lSlots });
+		if (current && !awaitingGrade && current.slot && !f2lSlots.includes(current.slot)) next(current.c);
+	}
+
 	function onstop(r: TimerResult) {
 		if (!current) return;
-		const { c, scramble } = current;
+		const { c, scramble, slot } = current;
 		const timeMs = r.penalty === 'dnf' ? null : r.timeMs;
-		history = [{ c, scramble, timeMs }, ...history].slice(0, 12);
+		history = [{ c, scramble, slot, timeMs }, ...history].slice(0, 12);
 		if (timeMs === null) run.dnfs++;
 		else run.times.push(timeMs);
 		if (mode === 'learn') {
-			lastResult = { c, scramble, timeMs, suggested: suggestGrade(timeMs, target, peeked), graded: null, prevCard: null, attempt: null };
+			lastResult = { c, scramble, slot, timeMs, suggested: suggestGrade(timeMs, target, peeked), graded: null, prevCard: null, attempt: null };
 			if (settings.autoGrade) grade(lastResult.suggested);
 			else awaitingGrade = true;
 		} else {
-			lastResult = { c, scramble, timeMs, suggested: 3, graded: null, prevCard: null, attempt: record(c, timeMs, null) };
+			lastResult = { c, scramble, slot, timeMs, suggested: 3, graded: null, prevCard: null, attempt: record(c, timeMs, null) };
 			next();
 		}
 	}
@@ -192,10 +205,10 @@
 
 	function dontKnow() {
 		if (!current || awaitingGrade) return;
-		const { c, scramble } = current;
-		history = [{ c, scramble, timeMs: null }, ...history].slice(0, 12);
+		const { c, scramble, slot } = current;
+		history = [{ c, scramble, slot, timeMs: null }, ...history].slice(0, 12);
 		run.dnfs++;
-		lastResult = { c, scramble, timeMs: null, suggested: 1, graded: null, prevCard: null, attempt: null };
+		lastResult = { c, scramble, slot, timeMs: null, suggested: 1, graded: null, prevCard: null, attempt: null };
 		if (settings.autoGrade) grade(1);
 		else awaitingGrade = true;
 	}
@@ -297,21 +310,33 @@
 			<section class="solve-col" aria-label="Current case">
 				<div class="panel case-card fade-when-timing" data-enter="2">
 					<div class="case-card__text" aria-live="polite">
-						<p class="label">Scramble{loading ? ' · loading' : ''}</p>
+						<p class="label">Scramble{current?.slot ? ` · ${SLOT_NAME[current.slot]} slot` : ''}{loading ? ' · loading' : ''}</p>
 						<p class="scramble">{current?.scramble ?? ' '}</p>
 						{#if mode === 'learn' && current && peeked && !awaitingGrade}
-							<p class="peek alg"><strong>{current.c.name}:</strong> {current.c.algs[0]}</p>
+							<p class="peek alg"><strong>{current.c.name}:</strong> {algsFor(current.c, current.slot)[0]}</p>
 						{/if}
 					</div>
 				</div>
 
 				<div class="toolbar fade-when-timing">
+					{#if set === 'f2l'}
+						<div class="slots" role="group" aria-label="Slots to practise">
+							<span class="label" aria-hidden="true">Slots</span>
+							<div class="segmented">
+								{#each SLOTS as sl (sl)}
+									<button aria-pressed={settings.f2lSlots.includes(sl)} onclick={() => toggleSlot(sl)} title="{SLOT_LABEL[sl]} slot">
+										<span aria-hidden="true">{sl}</span><span class="sr-only">{SLOT_LABEL[sl]}</span>
+									</button>
+								{/each}
+							</div>
+						</div>
+					{/if}
 					<span class="spacer"></span>
 					{#if mode === 'learn'}
 						<button class="btn btn--secondary btn--sm" onclick={() => (peeked = true)} disabled={peeked || awaitingGrade}>Show alg <kbd>H</kbd></button>
 						<button class="btn btn--secondary btn--sm" onclick={dontKnow} disabled={awaitingGrade}>I don't know it</button>
 					{:else}
-						<button class="btn btn--secondary btn--sm" onclick={next} disabled={loading}>Skip <kbd>N</kbd></button>
+						<button class="btn btn--secondary btn--sm" onclick={() => next()} disabled={loading}>Skip <kbd>N</kbd></button>
 					{/if}
 				</div>
 
@@ -332,7 +357,7 @@
 
 				{#if mode === 'learn' && awaitingGrade && lastResult}
 					<div class="grade-inline panel">
-						<p><strong>{lastResult.c.name}</strong> <span class="alg">{lastResult.c.algs[0]}</span></p>
+						<p><strong>{lastResult.c.name}</strong> <span class="alg">{algsFor(lastResult.c, lastResult.slot)[0]}</span></p>
 						<div class="grades">
 							{#each [1, 2, 3, 4] as const as g (g)}
 								<button class="btn btn--sm {g === lastResult.suggested ? 'btn--primary' : 'btn--secondary'}" onclick={() => grade(g)}>{GRADE_LABEL[g]}</button>
@@ -393,7 +418,7 @@
 							<p class="label">Scramble</p>
 							<p class="scramble scramble--sm">{lastResult.scramble}</p>
 						</div>
-						<CaseInfo c={lastResult.c} size={120} />
+						<CaseInfo c={lastResult.c} slot={lastResult.slot} size={120} />
 						<dl class="mini">
 							<div><dt class="label">Best</dt><dd class="mono">{formatTime(st?.best)}</dd></div>
 							<div><dt class="label">Last 5</dt><dd class="mono">{formatTime(st?.recent)}</dd></div>
@@ -509,6 +534,11 @@
 	}
 	.spacer {
 		flex: 1;
+	}
+	.slots {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
 	}
 	.side {
 		display: grid;

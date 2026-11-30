@@ -6,7 +6,7 @@
 	import SolveDialog from '#lib/components/SolveDialog.svelte';
 	import { api } from '#lib/api.ts';
 	import { sessionStats, formatTime, type Penalty } from '#lib/stats.ts';
-	import { OLL, PLL } from '#lib/cube/algs.ts';
+	import { ALG_SETS, casesFor, type AlgSet } from '#lib/cube/algs.ts';
 	import type { PageProps } from './$types';
 
 	interface Solve {
@@ -44,16 +44,16 @@
 		await api.patch(`/api/solves/${s.id}`, { comment });
 	}
 
-	function trainSummary(set: 'oll' | 'pll') {
+	function trainSummary(set: AlgSet) {
 		const t = data.training[set];
-		const total = set === 'oll' ? OLL.length : PLL.length;
+		const total = casesFor(set).length;
 		const withTimes = t.stats.filter((s) => s.recent !== null);
 		const avg = withTimes.length ? withTimes.reduce((a, s) => a + (s.recent ?? 0), 0) / withTimes.length : null;
 		const slowest = withTimes
 			.slice()
 			.sort((a, b) => (b.recent ?? 0) - (a.recent ?? 0))
 			.slice(0, 3)
-			.map((s) => (set === 'oll' ? OLL : PLL).find((c) => c.id === s.case_id)?.name)
+			.map((s) => casesFor(set).find((c) => c.id === s.case_id)?.name)
 			.filter(Boolean);
 		return { total, practised: t.stats.length, learning: t.cards, avg, slowest };
 	}
@@ -115,9 +115,9 @@
 			/>
 		</section>
 		<section aria-labelledby="train-h">
-			<h2 id="train-h" class="h3">Last-layer training</h2>
+			<h2 id="train-h" class="h3">Case training</h2>
 			<div class="train">
-				{#each ['oll', 'pll'] as const as set (set)}
+				{#each ALG_SETS as set (set)}
 					{@const t = trainSummary(set)}
 					<a class="card is-linked train__card" href="/train/{set}/stats">
 						<div class="train__head">

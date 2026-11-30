@@ -1,4 +1,5 @@
 import type { Settings } from './settings';
+import type { Slot } from './cube/f2l';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 	const res = await fetch(url, {
@@ -22,8 +23,12 @@ export const api = {
 export interface ScrambleResult {
 	scramble: string;
 	state: string;
+	/** F2L: the slot the case was set up in */
+	slot?: Slot;
 }
-export const fetchScramble = (type = '333', caseId?: string, randomPll = false) =>
+export const fetchScramble = (type = '333', caseId?: string, opts: { randomPll?: boolean; slots?: Slot[] } = {}) =>
 	api.get<ScrambleResult>(
-		`/api/scramble?type=${type}${caseId ? `&case=${encodeURIComponent(caseId)}` : ''}${randomPll ? '&pll=1' : ''}`
+		`/api/scramble?type=${type}${caseId ? `&case=${encodeURIComponent(caseId)}` : ''}${opts.randomPll ? '&pll=1' : ''}${
+			opts.slots?.length ? `&slots=${opts.slots.join(',')}` : ''
+		}`
 	);

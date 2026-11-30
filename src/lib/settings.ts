@@ -1,4 +1,6 @@
 import type { Face } from './cube/cube';
+import type { AlgSet } from './cube/algs';
+import { isSlot, type Slot } from './cube/f2l';
 
 export interface Settings {
 	inspection: boolean;
@@ -8,15 +10,18 @@ export interface Settings {
 	theme: 'system' | 'light' | 'dark';
 	activeSession: number | null;
 	crossFace: Face | 'all';
+	f2lTargetMs: number;
 	ollTargetMs: number;
 	pllTargetMs: number;
+	/** F2L trainer: the slots cases are set up in */
+	f2lSlots: Slot[];
 	learnPool: 'all' | 'selected';
 	maxLearning: number;
 	/** Learn mode: apply the suggested grade without asking */
 	autoGrade: boolean;
 	/** OLL scrambles also mix the last-layer permutation (longer scrambles) */
 	ollRandomPll: boolean;
-	selected: { oll: string[]; pll: string[] };
+	selected: Record<AlgSet, string[]>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,14 +32,18 @@ export const DEFAULT_SETTINGS: Settings = {
 	theme: 'system',
 	activeSession: null,
 	crossFace: 'U',
+	f2lTargetMs: 2000,
 	ollTargetMs: 2500,
 	pllTargetMs: 3000,
+	f2lSlots: ['FR'],
 	learnPool: 'all',
 	maxLearning: 4,
 	autoGrade: true,
 	ollRandomPll: false,
-	selected: { oll: [], pll: [] }
+	selected: { f2l: [], oll: [], pll: [] }
 };
+
+export const targetFor = (s: Settings, set: AlgSet) => (set === 'oll' ? s.ollTargetMs : set === 'pll' ? s.pllTargetMs : s.f2lTargetMs);
 
 const ONE_OF: Partial<Record<keyof Settings, readonly unknown[]>> = {
 	timerDisplay: ['live', 'seconds', 'hidden'],
@@ -58,8 +67,11 @@ export function cleanSettings(raw: unknown): Partial<Settings> {
 		if (k === 'selected') {
 			if (v && typeof v === 'object') {
 				const sel = v as Record<string, unknown>;
-				out.selected = { oll: ids(sel.oll), pll: ids(sel.pll) };
+				out.selected = { f2l: ids(sel.f2l), oll: ids(sel.oll), pll: ids(sel.pll) };
 			}
+		} else if (k === 'f2lSlots') {
+			const slots = Array.isArray(v) ? [...new Set(v.filter(isSlot))] : [];
+			if (slots.length) out.f2lSlots = slots;
 		} else if (k === 'activeSession') {
 			if (v === null || (typeof v === 'number' && Number.isInteger(v))) out[k] = v;
 		} else if (ONE_OF[k]) {

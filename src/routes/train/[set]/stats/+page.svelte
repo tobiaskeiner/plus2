@@ -1,24 +1,24 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import LastLayer from '#lib/components/LastLayer.svelte';
+	import CaseDiagram from '#lib/components/CaseDiagram.svelte';
 	import MasteryBar from '#lib/components/MasteryBar.svelte';
 	import Sparkline from '#lib/components/Sparkline.svelte';
 	import DayChart from '#lib/components/DayChart.svelte';
-	import { casesFor, OLL_GROUPS, PLL_GROUPS, type AlgCase } from '#lib/cube/algs.ts';
-	import { caseStateCached } from '#lib/cube/cases.ts';
+	import { casesFor, groupsFor, type AlgCase } from '#lib/cube/algs.ts';
 	import { caseInsights, dailyMeans, expectedTime, groupInsights, statusCounts, type CaseInsight } from '#lib/insights.ts';
 	import { status, type Card, type CardStatus } from '#lib/srs.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
 	import { formatTime } from '#lib/stats.ts';
+	import { targetFor } from '#lib/settings.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const set = $derived(data.set);
 	const SET = $derived(set.toUpperCase());
 	const cases = $derived(casesFor(set));
-	const groups = $derived(set === 'oll' ? OLL_GROUPS : PLL_GROUPS);
+	const groups = $derived(groupsFor(set));
 	const cards = $derived(new Map<string, Card>(data.cards.map((c) => [c.case_id, c])));
-	const target = $derived(set === 'oll' ? settings.ollTargetMs : settings.pllTargetMs);
+	const target = $derived(targetFor(settings, set));
 
 	type ModeF = 'all' | 'random' | 'learn' | 'selected';
 	type Period = 'all' | '30' | '7';
@@ -192,7 +192,7 @@
 				<ol class="weak">
 					{#each weakest as w (w.c.id)}
 						<li class="card weak__row">
-							<LastLayer state={caseStateCached(w.c)} set={w.c.set} size={48} label="{w.c.name} diagram" />
+							<CaseDiagram c={w.c} slot={settings.f2lSlots[0]} size={48} />
 							<div class="weak__name">
 								<strong>{w.c.name}</strong>
 								<span class="label">{w.c.group}</span>
@@ -259,7 +259,7 @@
 						<tr>
 							<th scope="row">
 								<span class="case">
-									<LastLayer state={caseStateCached(c)} set={c.set} size={40} label="{c.name} diagram" />
+									<CaseDiagram {c} slot={settings.f2lSlots[0]} size={40} />
 									<span>
 										<span class="case__name">{c.name}</span>
 										<span class="label">{c.group}</span>

@@ -35,6 +35,6 @@
 		"node": ">=26"
 	},
 	"license": "GPL-3.0-or-later",
-	"description": "Self-hosted speedcubing timer with OLL, PLL and cross trainers",
+	"description": "Self-hosted speedcubing timer with F2L, OLL, PLL and cross trainers",
 	"packageManager": "pnpm@12.23.0"
 }

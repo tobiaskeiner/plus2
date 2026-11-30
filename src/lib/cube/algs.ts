@@ -2,10 +2,17 @@
  * Algorithm sets transcribed from .algs/
  *  - "How to Learn OLL in One Month" by CubeHead (names, groups, notes)
  *  - "PLL Algorithms" by Feliks Zemdegs and Andy Klise
+ *  - F2L: see f2l-algs.ts
  * The first alg in `algs` is the suggested one, the rest are alternatives.
  */
+import { F2L, F2L_GROUPS } from './f2l-algs';
+import { SLOTS, type Slot } from './f2l';
 
-export type AlgSet = 'oll' | 'pll';
+export { F2L, F2L_GROUPS };
+
+export type AlgSet = 'f2l' | 'oll' | 'pll';
+export const ALG_SETS: AlgSet[] = ['f2l', 'oll', 'pll'];
+export const isAlgSet = (s: unknown): s is AlgSet => ALG_SETS.includes(s as AlgSet);
 
 export interface AlgCase {
 	id: string;
@@ -19,6 +26,8 @@ export interface AlgCase {
 	easy?: boolean;
 	/** PLL probability denominator (1/x) */
 	prob?: number;
+	/** F2L: algorithms for each slot the case is solved into; `algs` holds the first slot's */
+	slots?: Partial<Record<Slot, string[]>>;
 }
 
 const oll = (
@@ -175,5 +184,18 @@ export const PLL: AlgCase[] = [
 	pll('gd', 'G perms', 'Gd', 18, ["D' (R U R' U') D (R2 U' R U') (R' U R' U) R2 [U]", "(R U R') y' (R2 u' R U') (R' U R' u) R2"])
 ];
 
-export const casesFor = (set: AlgSet) => (set === 'oll' ? OLL : PLL);
+export const casesFor = (set: AlgSet) => (set === 'oll' ? OLL : set === 'pll' ? PLL : F2L);
+export const groupsFor = (set: AlgSet) => (set === 'oll' ? OLL_GROUPS : set === 'pll' ? PLL_GROUPS : F2L_GROUPS);
 export const findCase = (set: AlgSet, id: string) => casesFor(set).find((c) => c.id === id);
+
+/** Slots an F2L case has algorithms for (none for last-layer cases). */
+export const slotsOf = (c: AlgCase): Slot[] => SLOTS.filter((s) => c.slots?.[s]);
+
+/** The case's algorithms for `slot`, or its usual ones. */
+export const algsFor = (c: AlgCase, slot?: Slot | null): string[] => (slot && c.slots?.[slot]) || c.algs;
+
+/** `slot` if the case has it, otherwise the case's first slot (undefined for last-layer cases). */
+export const slotFor = (c: AlgCase, slot?: Slot | null): Slot | undefined => {
+	const slots = slotsOf(c);
+	return slot && slots.includes(slot) ? slot : slots[0];
+};
