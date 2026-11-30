@@ -45,8 +45,12 @@
 	});
 
 	function close() {
-		if (comment !== solve.comment) oncomment(comment);
 		dialog.close();
+	}
+	/** Every way out (button, backdrop, Escape) keeps the note. */
+	function onDialogClose() {
+		if (comment !== solve.comment) oncomment(comment);
+		onclose();
 	}
 
 	async function copy() {
@@ -56,7 +60,7 @@
 	}
 </script>
 
-<dialog bind:this={dialog} class="dlg panel" onclose={onclose} onclick={(e) => e.target === dialog && close()}>
+<dialog bind:this={dialog} class="dlg panel" onclose={onDialogClose} onclick={(e) => e.target === dialog && close()}>
 	<div class="head">
 		<div>
 			<p class="label">Solve {index + 1} · {new Date(solve.created_at).toLocaleString()}</p>

@@ -130,6 +130,8 @@
 		cancelAnimationFrame(raf);
 		clearHold();
 		inInspection = false;
+		// still holding when inspection ran out: that release must not start a new inspection
+		if (pressed) waitingRelease = true;
 		elapsed = time;
 		setPhase('stopped');
 		onstop?.({ timeMs: Math.round(time), penalty });
