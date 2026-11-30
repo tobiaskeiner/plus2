@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
+	import { persist } from '#lib/sync.svelte.ts';
 
 	interface Session {
 		id: number;
@@ -31,12 +32,13 @@
 		const n = name.trim();
 		if (!n) return;
 		if (mode === 'new') {
-			const s = await api.post<Session>('/api/sessions', { name: n });
+			const s = await persist('session', () => api.post<Session>('/api/sessions', { name: n }));
 			onsessions([...sessions, s]);
 			onchange(s.id);
 		} else {
-			await api.patch(`/api/sessions/${activeId}`, { name: n });
-			onsessions(sessions.map((s) => (s.id === activeId ? { ...s, name: n } : s)));
+			const id = activeId;
+			await persist('session', () => api.patch(`/api/sessions/${id}`, { name: n }));
+			onsessions(sessions.map((s) => (s.id === id ? { ...s, name: n } : s)));
 		}
 		dialog.close();
 	}
@@ -46,8 +48,9 @@
 			confirmDelete = true;
 			return;
 		}
-		await api.del(`/api/sessions/${activeId}`);
-		const rest = await api.get<Session[]>('/api/sessions');
+		const id = activeId;
+		await persist('session', () => api.del(`/api/sessions/${id}`));
+		const rest = await persist('session', () => api.get<Session[]>('/api/sessions'));
 		onsessions(rest);
 		onchange(rest[rest.length - 1].id);
 		dialog.close();

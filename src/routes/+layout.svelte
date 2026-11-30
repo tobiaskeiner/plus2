@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { settings, initSettings, updateSettings } from '#lib/state.svelte.ts';
+	import SyncNotice from '#lib/components/SyncNotice.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -107,6 +108,7 @@
 <main id="main">
 	{@render children()}
 </main>
+<SyncNotice />
 
 <style>
 	.nav {
