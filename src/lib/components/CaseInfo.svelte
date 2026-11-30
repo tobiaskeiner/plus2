@@ -1,26 +1,29 @@
 <script lang="ts">
-	import LastLayer from './LastLayer.svelte';
-	import type { AlgCase } from '#lib/cube/algs.ts';
-	import { caseStateCached } from '#lib/cube/cases.ts';
+	import CaseDiagram from './CaseDiagram.svelte';
+	import { algsFor, slotFor, type AlgCase } from '#lib/cube/algs.ts';
+	import { SLOT_NAME, type Slot } from '#lib/cube/f2l.ts';
 
 	interface Props {
 		c: AlgCase;
+		/** F2L: the slot the case was solved into */
+		slot?: Slot | null;
 		size?: number;
 		compact?: boolean;
 	}
-	let { c, size = 132, compact = false }: Props = $props();
-	const state = $derived(caseStateCached(c));
+	let { c, slot = null, size = 132, compact = false }: Props = $props();
+	const shownSlot = $derived(slotFor(c, slot));
+	const algs = $derived(algsFor(c, shownSlot));
 </script>
 
 <div class="ci" class:compact>
-	<LastLayer state={state} set={c.set} {size} label="{c.name} diagram" />
+	<CaseDiagram {c} slot={shownSlot} {size} />
 	<div class="ci__text">
-		<p class="label">{c.group}{c.prob ? ` · 1/${c.prob}` : ''}</p>
+		<p class="label">{c.group}{c.prob ? ` · 1/${c.prob}` : ''}{shownSlot ? ` · ${SLOT_NAME[shownSlot]} slot` : ''}</p>
 		<h3>{c.name}</h3>
-		<p class="alg main">{c.algs[0]}</p>
-		{#if c.algs.length > 1}
+		<p class="alg main">{algs[0]}</p>
+		{#if algs.length > 1}
 			<ul class="alts">
-				{#each c.algs.slice(1) as a (a)}
+				{#each algs.slice(1) as a (a)}
 					<li class="alg">{a}</li>
 				{/each}
 			</ul>
@@ -63,6 +66,7 @@
 		font-size: 15px;
 		padding-left: var(--s-3);
 		border-left: 2px solid var(--line);
+		white-space: pre-line;
 	}
 	@media (max-width: 480px) {
 		.ci {

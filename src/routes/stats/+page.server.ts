@@ -10,6 +10,7 @@ export const load: PageServerLoad = ({ url }) => {
 		activeId: active.id,
 		solves: listSolves(active.id),
 		training: {
+			f2l: { cards: getCards('f2l').length, stats: caseStats('f2l') },
 			oll: { cards: getCards('oll').length, stats: caseStats('oll') },
 			pll: { cards: getCards('pll').length, stats: caseStats('pll') }
 		}

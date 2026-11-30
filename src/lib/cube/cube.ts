@@ -6,10 +6,10 @@
 export type Face = 'U' | 'R' | 'F' | 'D' | 'L' | 'B';
 export const FACES: Face[] = ['U', 'R', 'F', 'D', 'L', 'B'];
 
-type Vec = [number, number, number];
+export type Vec = [number, number, number];
 
 // Face geometry: normal, right, down (x = R, y = U, z = F)
-const GEOM: Record<Face, { n: Vec; r: Vec; d: Vec }> = {
+export const GEOM: Record<Face, { n: Vec; r: Vec; d: Vec }> = {
 	U: { n: [0, 1, 0], r: [1, 0, 0], d: [0, 0, 1] },
 	R: { n: [1, 0, 0], r: [0, 0, -1], d: [0, -1, 0] },
 	F: { n: [0, 0, 1], r: [1, 0, 0], d: [0, -1, 0] },
@@ -166,6 +166,12 @@ export const faceStart = (f: Face) => FACES.indexOf(f) * 9;
 export const EDGES: number[][] = [
 	[5, 10], [7, 19], [3, 37], [1, 46], [32, 16], [28, 25],
 	[30, 43], [34, 52], [23, 12], [21, 41], [50, 39], [48, 14]
+];
+
+/** Corners as facelet index triplets (U/D sticker first). */
+export const CORNERS: number[][] = [
+	[8, 9, 20], [6, 18, 38], [0, 36, 47], [2, 45, 11],
+	[29, 26, 15], [27, 44, 24], [33, 53, 42], [35, 17, 51]
 ];
 
 /** True if first two layers (D layer + E layer) are solved relative to centers. */

@@ -219,7 +219,7 @@
 	</section>
 
 	<section class="group" aria-labelledby="train-h">
-		<h2 id="train-h">OLL and PLL training</h2>
+		<h2 id="train-h">F2L, OLL and PLL training</h2>
 		<div class="row">
 			<div>
 				<p class="name">Grade Learn solves automatically</p>
@@ -236,8 +236,18 @@
 		</div>
 		<div class="row">
 			<div>
-				<label class="name" for="oll-target">OLL target time</label>
+				<label class="name" for="f2l-target">F2L target time</label>
 				<p class="muted desc">In Learn mode, faster than the target earns Good, under 75% of it Easy.</p>
+			</div>
+			<div class="range">
+				<input id="f2l-target" type="range" min="1000" max="8000" step="250" value={settings.f2lTargetMs} oninput={(e) => set({ f2lTargetMs: +e.currentTarget.value })} />
+				<span class="mono">{(settings.f2lTargetMs / 1000).toFixed(2)} s</span>
+			</div>
+		</div>
+		<div class="row">
+			<div>
+				<label class="name" for="oll-target">OLL target time</label>
+				<p class="muted desc">The same rule for OLL cases.</p>
 			</div>
 			<div class="range">
 				<input id="oll-target" type="range" min="1000" max="8000" step="250" value={settings.ollTargetMs} oninput={(e) => set({ ollTargetMs: +e.currentTarget.value })} />

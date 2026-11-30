@@ -15,9 +15,10 @@
 
 	const links = [
 		{ href: '/', label: 'Solve', match: (p: string) => p === '/' },
+		{ href: '/cross', label: 'Cross', match: (p: string) => p.startsWith('/cross') },
+		{ href: '/train/f2l', label: 'F2L', match: (p: string) => p.startsWith('/train/f2l') || p.startsWith('/algs/f2l') },
 		{ href: '/train/oll', label: 'OLL', match: (p: string) => p.startsWith('/train/oll') || p.startsWith('/algs/oll') },
 		{ href: '/train/pll', label: 'PLL', match: (p: string) => p.startsWith('/train/pll') || p.startsWith('/algs/pll') },
-		{ href: '/cross', label: 'Cross', match: (p: string) => p.startsWith('/cross') },
 		{ href: '/stats', label: 'Stats', match: (p: string) => p.startsWith('/stats') }
 	];
 
@@ -48,7 +49,7 @@
 <svelte:head>
 	<link rel="icon" href={favicon} />
 	<meta name="theme-color" content={dark ? '#1f1e19' : '#dfdedb'} />
-	<meta name="description" content="plus2: a self-hosted speedcubing timer with OLL, PLL and cross trainers." />
+	<meta name="description" content="plus2: a self-hosted speedcubing timer with F2L, OLL, PLL and cross trainers." />
 </svelte:head>
 
 <header class="nav fade-when-timing">
@@ -95,6 +96,7 @@
 			{#each links as l (l.href)}
 				<a href={l.href} aria-current={l.match(page.url.pathname) ? 'page' : undefined}>{l.label}</a>
 			{/each}
+			<a href="/algs/f2l">F2L algorithms</a>
 			<a href="/algs/oll">OLL algorithms</a>
 			<a href="/algs/pll">PLL algorithms</a>
 			<a href="/settings">Settings</a>

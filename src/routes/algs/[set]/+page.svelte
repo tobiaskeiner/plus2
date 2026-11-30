@@ -1,7 +1,8 @@
 <script lang="ts">
-	import LastLayer from '#lib/components/LastLayer.svelte';
-	import { casesFor, OLL_GROUPS, PLL_GROUPS } from '#lib/cube/algs.ts';
-	import { caseStateCached } from '#lib/cube/cases.ts';
+	import { untrack } from 'svelte';
+	import CaseDiagram from '#lib/components/CaseDiagram.svelte';
+	import { algsFor, casesFor, groupsFor, slotFor } from '#lib/cube/algs.ts';
+	import { SLOT_LABEL, SLOTS, type Slot } from '#lib/cube/f2l.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
 	import { formatTime } from '#lib/stats.ts';
 	import { status, type Card } from '#lib/srs.ts';
@@ -12,12 +13,14 @@
 	let { data }: PageProps = $props();
 	const set = $derived(data.set);
 	const cases = $derived(casesFor(set));
-	const groups = $derived(set === 'oll' ? OLL_GROUPS : PLL_GROUPS);
+	const groups = $derived(groupsFor(set));
 	const cards = $derived(new Map<string, Card>(data.cards.map((c) => [c.case_id, c])));
 	const stats = $derived(new Map(data.stats.map((s) => [s.case_id, s])));
 	const selected = $derived(new Set(settings.selected[set]));
 
 	let filter = $state<'all' | 'selected' | 'easy'>('all');
+	/** F2L: which slot's diagrams and algorithms to show */
+	let viewSlot = $state<Slot>(untrack(() => settings.f2lSlots[0] ?? 'FR'));
 	let confirmReset = $state(false);
 
 	function setSelected(ids: Set<string>) {
@@ -60,10 +63,21 @@
 		<div>
 			<h1>{set.toUpperCase()} algorithms</h1>
 			<p class="muted">
-				{cases.length} cases from the algorithm sheets{set === 'oll' ? ', with CubeHead names and notes' : ''}. Tick cases to practise them in Selected mode.
+				{#if set === 'f2l'}
+					{cases.length} cases from the F2L sheets by Feliks Zemdegs and Andy Klise, numbered in sheet order. Cases 42 to 51 take a second slot along. Tick cases to practise them in Selected mode.
+				{:else}
+					{cases.length} cases from the algorithm sheets{set === 'oll' ? ', with CubeHead names and notes' : ''}. Tick cases to practise them in Selected mode.
+				{/if}
 			</p>
 		</div>
 		<div class="head-tools">
+			{#if set === 'f2l'}
+				<div class="segmented" role="group" aria-label="Slot shown">
+					{#each SLOTS as sl (sl)}
+						<button aria-pressed={viewSlot === sl} onclick={() => (viewSlot = sl)} title="{SLOT_LABEL[sl]} slot">{sl}</button>
+					{/each}
+				</div>
+			{/if}
 			<div class="segmented" role="group" aria-label="Filter">
 				<button aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>All</button>
 				<button aria-pressed={filter === 'selected'} onclick={() => (filter = 'selected')}>Selected · {selected.size}</button>
@@ -89,26 +103,29 @@
 					{#each items as c (c.id)}
 						{@const st = stats.get(c.id)}
 						{@const s = status(cards.get(c.id))}
+						{@const sl = slotFor(c, viewSlot)}
+						{@const algs = algsFor(c, sl)}
 						<li class="card case" class:on={selected.has(c.id)}>
 							<label class="case__pick">
 								<input type="checkbox" class="checkbox" checked={selected.has(c.id)} onchange={() => toggle(c.id)} />
 								<span class="sr-only">Select {c.name}</span>
 							</label>
 							<div class="case__top">
-								<LastLayer state={caseStateCached(c)} set={c.set} size={96} label="{c.name} diagram" />
+								<CaseDiagram {c} slot={sl} size={96} />
 								<div class="case__meta">
 									<h3>{c.name}</h3>
 									<div class="pills">
 										<span class="pill" data-tone={s}>{statusLabel[s]}</span>
 										{#if c.easy}<span class="pill">Easy</span>{/if}
 										{#if c.prob}<span class="pill">1/{c.prob}</span>{/if}
+										{#if sl && sl !== viewSlot}<span class="pill">{SLOT_LABEL[sl]} slot</span>{/if}
 									</div>
 								</div>
 							</div>
-							<p class="alg main">{c.algs[0]}</p>
-							{#if c.algs.length > 1}
+							<p class="alg main">{algs[0]}</p>
+							{#if algs.length > 1}
 								<ul class="alts">
-									{#each c.algs.slice(1) as a (a)}<li class="alg">{a}</li>{/each}
+									{#each algs.slice(1) as a (a)}<li class="alg">{a}</li>{/each}
 								</ul>
 							{/if}
 							{#if c.hint}<p class="hint">{c.hint}</p>{/if}
@@ -222,6 +239,7 @@
 		font-size: 15px;
 		padding-left: var(--s-3);
 		border-left: 2px solid var(--line);
+		white-space: pre-line;
 	}
 	.case__stats {
 		display: grid;

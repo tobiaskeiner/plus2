@@ -43,8 +43,13 @@ describe('settings', () => {
 		expect(s.holdMs).toBe(300);
 		expect(s.theme).toBe('system');
 		expect(s.inspection).toBe(true);
-		expect(s.selected).toEqual({ oll: ['21'], pll: [] });
+		expect(s.selected).toEqual({ f2l: [], oll: ['21'], pll: [] });
 		expect(s.activeSession).toBe(null);
 		expect('junk' in d.getSettings()).toBe(false);
+	});
+	it('keeps valid F2L slots, never none', () => {
+		expect(d.saveSettings({ f2lSlots: ['BL', 'XX', 'BL', 'FR'] }).f2lSlots).toEqual(['BL', 'FR']);
+		expect(d.saveSettings({ f2lSlots: [] }).f2lSlots).toEqual(['BL', 'FR']);
+		expect(d.saveSettings({ f2lSlots: 'FR' }).f2lSlots).toEqual(['BL', 'FR']);
 	});
 });

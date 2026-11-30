@@ -5,7 +5,7 @@
 <h1 align="center">plus2</h1>
 
 <p align="center">
-  A self-hosted speedcubing timer with OLL, PLL and cross trainers.
+  A self-hosted speedcubing timer with F2L, OLL, PLL and cross trainers.
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 
 ---
 
-plus2 is a solve timer with sessions and statistics, plus trainers for OLL, PLL and the cross. It stores everything in a single SQLite file, has no accounts, and is meant to run on your own server.
+plus2 is a solve timer with sessions and statistics, plus trainers for F2L, OLL, PLL and the cross. It stores everything in a single SQLite file, has no accounts, and is meant to run on your own server.
 
 ## Features
 
@@ -30,8 +30,9 @@ plus2 is a solve timer with sessions and statistics, plus trainers for OLL, PLL 
   - *Random* – a random case every time.
   - *Learn* – SM-2 style spaced repetition, graded by hand (<kbd>1</kbd>–<kbd>4</kbd>) or from your time against a target.
   - *Selected* – practice only the cases you picked.
+- **F2L trainer** – all 41 F2L cases for every slot (front right, front left, back right, back left), plus 10 cases where the edge sits in another slot, with the same Random, Learn and Selected modes. Pick the slots to practise; each scramble sets one pair up over a random last layer.
 - **Cross trainer** – fixed colour or colour neutral; shows every optimal cross solution (at most 8 moves) after the solve.
-- **Case diagrams** generated from the algorithms themselves, including PLL arrows derived from the permutation.
+- **Case diagrams** generated from the algorithms themselves, including PLL arrows derived from the permutation and F2L pairs drawn from the slot's side.
 - **Progress page** with times and learning progress per case.
 - **Camera splits** (optional, per browser) – a webcam films each solve and [cubevision](https://github.com/10FX/cubevision) ([AMD fork](https://github.com/tobiaskeiner/cubevision)) reads the moves, giving cross, F2L, OLL and PLL times, moves, TPS and pauses. See [Camera splits](#camera-splits).
 - Light and dark themes, works on phones and tablets.
@@ -86,7 +87,7 @@ pnpm check   # svelte-check / TypeScript
 pnpm build   # production build in ./build
 ```
 
-The test suite runs every algorithm through the cube simulator: each main algorithm must keep F2L intact and solve its step, every alternative must solve the same case, and all OLL cases must be distinct.
+The test suite runs every algorithm through the cube simulator: each main algorithm must keep F2L intact and solve its step (an F2L algorithm must keep the cross and the other slots), every alternative must solve the same case, and all OLL and F2L cases must be distinct.
 
 ### Tech stack
 
@@ -100,6 +101,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). UI changes are made with the [taste skil
 
 - OLL case names, groups and notes from *How to Learn OLL in One Month* by CubeHead.
 - PLL algorithms from the PLL sheet by Feliks Zemdegs and Andy Klise.
+- F2L algorithms from *F2L Algorithms – All Four Slot Angles* by Feliks Zemdegs and Andy Klise and *F2L Algorithms – Some Useful Cases* by Feliks Zemdegs.
 - Random-state scrambles by [cubejs](https://github.com/ldez/cubejs) (MIT), a port of Herbert Kociemba's two-phase algorithm.
 - Fonts: Host Grotesk and JetBrains Mono (SIL Open Font License) via Fontsource.
 

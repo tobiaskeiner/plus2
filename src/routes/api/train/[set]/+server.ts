@@ -1,12 +1,12 @@
 import { json, error } from '@sveltejs/kit';
 import { getCards, getCard, saveCard, resetCards, addAttempt, caseStats, getAttempt, lastAttemptId, updateAttempt } from '#lib/server/db.ts';
-import { findCase } from '#lib/cube/algs.ts';
+import { findCase, isAlgSet } from '#lib/cube/algs.ts';
 import { newCard, schedule, type Card, type Grade } from '#lib/srs.ts';
 import { readJson } from '#lib/server/http.ts';
 import type { RequestHandler } from './$types';
 
 const checkSet = (s: string) => {
-	if (s !== 'oll' && s !== 'pll') error(404, 'unknown set');
+	if (!isAlgSet(s)) error(404, 'unknown set');
 	return s;
 };
 const MODES = ['random', 'learn', 'selected'];
