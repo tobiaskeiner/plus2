@@ -71,18 +71,31 @@ test.describe('server unreachable', () => {
 		await expect.poll(async () => (await solvesOf(request)).length).toBe(1);
 	});
 
-	test('a failed scramble load says so and recovers', async ({ page }) => {
-		await open(page, '/');
-		const before = await page.locator('.scramble').textContent();
-		const broken = await breakRoute(page, '**/api/scramble**', 500);
-		await page.getByRole('button', { name: 'New scramble' }).click();
-		await expect(notice(page)).toContainText('the next scramble');
-		await expect(page.locator('.scramble')).toHaveText(before!);
-		broken.heal();
-		await notice(page).getByRole('button', { name: 'Try again' }).click();
+	for (const kind of ['abort', 500] as const) {
+		test(`a scramble the server can't give is made in the browser (${kind === 'abort' ? 'connection failed' : `HTTP ${kind}`})`, async ({ page }) => {
+			await open(page, '/');
+			const before = await page.locator('.scramble').textContent();
+			const broken = await breakRoute(page, '**/api/scramble**', kind);
+			await page.getByRole('button', { name: 'New scramble' }).click();
+			await expect(page.locator('.scramble')).not.toHaveText(before!, { timeout: 20_000 });
+			expect(broken.hits.length).toBeGreaterThan(0);
+			await expect(notice(page)).toBeHidden();
+			await expect(page.getByRole('button', { name: 'New scramble' })).toBeEnabled();
+			// a real scramble: 3x3 moves only
+			expect(await page.locator('.scramble').textContent()).toMatch(/^([URFDLB][2']? ?){15,}$/);
+		});
+	}
+
+	test('the trainer gets case scrambles from the browser when the server is away', async ({ page }) => {
+		await open(page, '/train/pll');
+		await expect(page.getByRole('button', { name: /Skip/ })).toBeEnabled();
+		const broken = await breakRoute(page, '**/api/scramble**', 'abort');
+		const scramble = page.locator('.case-card .scramble');
+		const before = await scramble.textContent();
+		await page.keyboard.press('n');
+		await expect(scramble).not.toHaveText(before!, { timeout: 20_000 });
+		expect(broken.hits.length).toBeGreaterThan(0);
 		await expect(notice(page)).toBeHidden();
-		await expect(page.locator('.scramble')).not.toHaveText(before!);
-		await expect(page.getByRole('button', { name: 'New scramble' })).toBeEnabled();
 	});
 
 	test('a settings change waits and the newest value wins', async ({ page, request }) => {

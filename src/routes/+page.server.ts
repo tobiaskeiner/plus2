@@ -1,5 +1,5 @@
 import { listSessions, listSolves, getSettings } from '#lib/server/db.ts';
-import { randomScramble } from '#lib/server/scramble.ts';
+import { randomScramble } from '#lib/cube/scramble.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = () => {

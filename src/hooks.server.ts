@@ -1,5 +1,5 @@
 import type { Handle } from '@sveltejs/kit/hooks';
-import { initSolver } from '#lib/server/scramble.ts';
+import { initSolver } from '#lib/cube/scramble.ts';
 import { getSettings } from '#lib/server/db.ts';
 
 export const init = async () => {

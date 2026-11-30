@@ -70,6 +70,17 @@ export async function breakRoute(page: Page, url: string | RegExp, kind: 'abort'
 	};
 }
 
+/** Hold requests matching `url` without an answer until `release()`, like a server that hangs. */
+export async function holdRoute(page: Page, url: string | RegExp) {
+	let release!: () => void;
+	const held = new Promise<void>((r) => (release = r));
+	await page.route(url, async (route: Route) => {
+		await held;
+		await route.fallback().catch(() => {}); // the page may have given up on it meanwhile
+	});
+	return { release };
+}
+
 /**
  * `page` starts on a clean database, and fails the test on any uncaught exception in the
  * page: the failure tests must show an error to the user, not crash.

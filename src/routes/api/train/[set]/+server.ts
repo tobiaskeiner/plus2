@@ -1,8 +1,19 @@
 import { json, error } from '@sveltejs/kit';
-import { getCards, getCard, saveCard, resetCards, addAttempt, caseStats, getAttempt, lastAttemptId, updateAttempt } from '#lib/server/db.ts';
+import {
+	getCards,
+	getCard,
+	saveCard,
+	resetCards,
+	addAttempt,
+	caseStats,
+	getAttempt,
+	lastAttemptId,
+	updateAttempt,
+	findAttemptId
+} from '#lib/server/db.ts';
 import { findCase, isAlgSet } from '#lib/cube/algs.ts';
 import { newCard, schedule, type Card, type Grade } from '#lib/srs.ts';
-import { readJson } from '#lib/server/http.ts';
+import { clientTime, readJson } from '#lib/server/http.ts';
 import type { RequestHandler } from './$types';
 
 const checkSet = (s: string) => {
@@ -18,12 +29,15 @@ export const GET: RequestHandler = ({ params }) => {
 	return json({ cards: getCards(set), stats: caseStats(set) });
 };
 
-/** Record an attempt; with a grade the case is rescheduled. */
+/** Record an attempt; with a grade the case is rescheduled. Sent again with the same `createdAt`, nothing changes. */
 export const POST: RequestHandler = async ({ params, request }) => {
 	const set = checkSet(params.set);
 	const b = await readJson(request);
 	const caseId = typeof b.caseId === 'string' ? b.caseId : '';
 	if (!findCase(set, caseId)) error(400, 'unknown case');
+	const createdAt = clientTime(b.createdAt);
+	const known = createdAt !== undefined ? findAttemptId(set, caseId, createdAt) : null;
+	if (known !== null) return json({ id: known, card: getCard(set, caseId) ?? null, stats: statFor(set, caseId) });
 	const time = typeof b.timeMs === 'number' && Number.isFinite(b.timeMs) && b.timeMs >= 0 ? b.timeMs : null;
 	const mode = MODES.includes(b.mode as string) ? (b.mode as string) : 'random';
 	const grade = toGrade(b.grade);
@@ -34,7 +48,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		card = schedule(prev, grade);
 		saveCard(set, card);
 	}
-	const id = addAttempt(set, caseId, mode, time, grade, prev, b.untimed === true);
+	const id = addAttempt(set, caseId, mode, time, grade, prev, b.untimed === true, createdAt);
 	return json({ id, card, stats: statFor(set, caseId) });
 };
 

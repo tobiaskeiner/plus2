@@ -11,7 +11,7 @@
 	import SolveList from '#lib/components/SolveList.svelte';
 	import SolveDialog from '#lib/components/SolveDialog.svelte';
 	import { api, fetchScramble } from '#lib/api.ts';
-	import { persist } from '#lib/sync.svelte.ts';
+	import { persist, send, sent, amendWaiting, dropWaiting, waitingWrites } from '#lib/sync.svelte.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
 	import { sessionStats, type Penalty } from '#lib/stats.ts';
 	import type { PageProps } from './$types';
@@ -78,88 +78,144 @@
 		}
 	}
 
+	// ---------- saving ----------
+	// A solve shows at once with a temporary (negative) id and is kept in the browser until the
+	// server has it (src/lib/sync.svelte.ts); then it gets the server's id. Changes made before
+	// that go into the waiting write, or are sent after it when it was already on its way.
+	const outboxId = (tempId: number) => `solve:${-tempId}`;
+	const solvesUrl = (sessionId: number) => `/api/sessions/${sessionId}/solves`;
+	/** temporary id → the server's, for code that held on to the temporary one */
+	const savedIds = new Map<number, number>();
+	/** solves deleted before the server had them: deleted there once it does */
+	const removedUnsaved = new Set<number>();
+	const settling = new Set<number>();
+
+	/** Swap a waiting solve for the stored one when the server answers, and send what changed meanwhile. */
+	function settle(tempId: number) {
+		if (settling.has(tempId)) return;
+		const saving = sent<Solve>(outboxId(tempId));
+		if (!saving) return;
+		settling.add(tempId);
+		saving.then((saved) => {
+			settling.delete(tempId);
+			savedIds.set(tempId, saved.id);
+			if (removedUnsaved.delete(tempId)) {
+				send('solve', 'DELETE', `/api/solves/${saved.id}`);
+				return;
+			}
+			const local = solves.find((s) => s.id === tempId);
+			if (!local) return;
+			const current: Solve = { ...saved, penalty: local.penalty, comment: local.comment, analysis: local.analysis ?? saved.analysis };
+			solves = solves.map((s) => (s.id === tempId ? current : s));
+			if (detail?.id === tempId) detail = current;
+			if (reading?.id === tempId) reading = { ...reading, id: saved.id };
+			const patch: Record<string, unknown> = {};
+			if (local.penalty !== saved.penalty) patch.penalty = local.penalty;
+			if (local.comment !== saved.comment) patch.comment = local.comment;
+			if (local.analysis && !saved.analysis) patch.analysis = local.analysis;
+			if (Object.keys(patch).length) send('solve', 'PATCH', `/api/solves/${saved.id}`, patch);
+		});
+	}
+
+	/** Store a change to a solve: with the solve while it waits, else on the server. */
+	function saveFields(id: number, patch: Partial<Pick<Solve, 'penalty' | 'comment' | 'analysis'>>, what: 'solve' | 'note' = 'solve') {
+		if (id < 0) amendWaiting(outboxId(id), patch); // settle() sends it if the solve was already on its way
+		else send(what, 'PATCH', `/api/solves/${id}`, patch);
+	}
+
+	/** `list` plus the solves of that session still waiting for the server, oldest first. */
+	function withWaiting(list: Solve[], sessionId: number): Solve[] {
+		const have = new Set(list.map((s) => `${s.created_at}:${s.time_ms}`));
+		const waiting: Solve[] = [];
+		for (const o of waitingWrites()) {
+			const b = o.body as Partial<Solve> | undefined;
+			if (o.method !== 'POST' || o.url !== solvesUrl(sessionId) || !o.id.startsWith('solve:') || !b) continue;
+			if (typeof b.created_at !== 'number' || typeof b.time_ms !== 'number' || have.has(`${b.created_at}:${b.time_ms}`)) continue;
+			waiting.push({
+				id: -b.created_at,
+				session_id: sessionId,
+				time_ms: b.time_ms,
+				penalty: b.penalty ?? 'none',
+				scramble: b.scramble ?? '',
+				comment: b.comment ?? '',
+				created_at: b.created_at,
+				analysis: b.analysis ?? null
+			});
+		}
+		for (const s of waiting) settle(s.id);
+		return waiting.length ? [...list, ...waiting].sort((a, b) => a.created_at - b.created_at) : list;
+	}
+	// after hydration: the server's page can't know what this browser still holds
+	onMount(() => {
+		solves = withWaiting(solves, activeId);
+		// offline, this page came from the cache, scramble and all: don't hand out that one again
+		if (!navigator.onLine) nextScramble();
+	});
+
 	async function onstop(r: TimerResult) {
 		const used = scramble;
 		const filming = stopSolve();
+		const created_at = Date.now();
 		const temp: Solve = {
-			id: -Date.now(),
+			id: -created_at,
 			session_id: activeId,
 			time_ms: r.timeMs,
 			penalty: r.penalty,
 			scramble: used,
 			comment: '',
-			created_at: Date.now(),
+			created_at,
 			analysis: null
 		};
 		solves = [...solves, temp];
 		if (filming) reading = { id: temp.id, pending: true, error: '' };
 		nextScramble();
-		const sessionId = activeId;
-		const saved = await persist('solve', () =>
-			api.post<Solve>(`/api/sessions/${sessionId}/solves`, {
-				time_ms: r.timeMs,
-				penalty: r.penalty,
-				scramble: used
-			})
-		);
-		// a delete, +2, DNF or comment made while the solve was being saved still counts
-		if (removedUnsaved.delete(temp.id)) {
-			if (reading?.id === temp.id) reading = null;
-			await persist('solve', () => api.del(`/api/solves/${saved.id}`));
-			return;
-		}
-		const local = solves.find((s) => s.id === temp.id);
-		if (local) {
-			const current = { ...saved, penalty: local.penalty, comment: local.comment };
-			solves = solves.map((s) => (s.id === temp.id ? current : s));
-			if (detail?.id === temp.id) detail = current;
-			if (local.penalty !== saved.penalty || local.comment !== saved.comment)
-				await persist('solve', () => api.patch(`/api/solves/${saved.id}`, { penalty: local.penalty, comment: local.comment }));
-		}
+		const body = { time_ms: r.timeMs, penalty: r.penalty, scramble: used, created_at };
+		send<Solve>('solve', 'POST', solvesUrl(activeId), body, { id: outboxId(temp.id) });
+		settle(temp.id);
 		if (!filming) return;
-		if (reading?.id === temp.id) reading = { ...reading, id: saved.id };
 		try {
 			const analysis = await filming;
-			solves = solves.map((s) => (s.id === saved.id ? { ...s, analysis } : s));
-			if (detail?.id === saved.id) detail = { ...detail, analysis };
-			if (reading?.id === saved.id) reading = null;
-			if (!removedSaved.has(saved.id)) await persist('solve', () => api.patch(`/api/solves/${saved.id}`, { analysis }));
+			const id = savedIds.get(temp.id) ?? temp.id;
+			if (reading?.id === id) reading = null;
+			if (!solves.some((s) => s.id === id)) return; // deleted meanwhile
+			solves = solves.map((s) => (s.id === id ? { ...s, analysis } : s));
+			if (detail?.id === id) detail = { ...detail, analysis };
+			saveFields(id, { analysis });
 		} catch (e) {
-			if (reading?.id === saved.id) reading = { id: saved.id, pending: false, error: e instanceof Error ? e.message : String(e) };
+			const id = savedIds.get(temp.id) ?? temp.id;
+			if (reading?.id === id) reading = { id, pending: false, error: e instanceof Error ? e.message : String(e) };
 		}
 	}
 
 	async function switchSession(id: number) {
 		activeId = id;
 		updateSettings({ activeSession: id });
-		const list = await persist('session', () => api.get<Solve[]>(`/api/sessions/${id}/solves`));
-		if (activeId === id) solves = list; // a later switch wins
+		const list = await persist('session', () => api.get<Solve[]>(solvesUrl(id)));
+		if (activeId === id) solves = withWaiting(list, id); // a later switch wins
 	}
 
-	async function setPenalty(s: Solve, penalty: Penalty) {
+	function setPenalty(s: Solve, penalty: Penalty) {
 		const p = s.penalty === penalty ? 'none' : penalty;
 		solves = solves.map((x) => (x.id === s.id ? { ...x, penalty: p } : x));
 		if (detail?.id === s.id) detail = { ...detail, penalty: p };
-		if (s.id > 0) await persist('solve', () => api.patch(`/api/solves/${s.id}`, { penalty: p }));
+		saveFields(s.id, { penalty: p });
 	}
 
-	/** solves deleted before they were saved (temporary ids), and saved ones deleted while still being filmed */
-	const removedUnsaved = new Set<number>();
-	const removedSaved = new Set<number>();
-	async function remove(s: Solve) {
+	function remove(s: Solve) {
 		solves = solves.filter((x) => x.id !== s.id);
 		detail = null;
 		if (s.id < 0) {
+			// still waiting: taken back; already on its way: deleted once it's there
+			dropWaiting(outboxId(s.id));
 			removedUnsaved.add(s.id);
 			return;
 		}
-		removedSaved.add(s.id);
-		await persist('solve', () => api.del(`/api/solves/${s.id}`));
+		send('solve', 'DELETE', `/api/solves/${s.id}`);
 	}
 
-	async function saveComment(s: Solve, comment: string) {
+	function saveComment(s: Solve, comment: string) {
 		solves = solves.map((x) => (x.id === s.id ? { ...x, comment } : x));
-		if (s.id > 0) await persist('note', () => api.patch(`/api/solves/${s.id}`, { comment }));
+		saveFields(s.id, { comment }, 'note');
 	}
 
 	function openDetail(i: number) {

@@ -1,5 +1,4 @@
-import { api } from './api';
-import { persist } from './sync.svelte';
+import { send } from './sync.svelte';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 
 /** App-wide settings, loaded by the root layout and saved on change. */
@@ -12,6 +11,6 @@ export function initSettings(s: Settings) {
 export function updateSettings(patch: Partial<Settings>) {
 	Object.assign(settings, patch);
 	if (saveTimer) clearTimeout(saveTimer);
-	// a retry sends the settings as they are then, so an older save never overwrites a newer one
-	saveTimer = setTimeout(() => persist('settings', () => api.saveSettings($state.snapshot(settings)), 'settings'), 250);
+	// one waiting save at most: a newer one replaces it, so an older save never overwrites a newer one
+	saveTimer = setTimeout(() => send('settings', 'PUT', '/api/settings', $state.snapshot(settings) as unknown as Record<string, unknown>, { key: 'settings' }), 250);
 }
