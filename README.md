@@ -35,6 +35,7 @@ plus2 is a solve timer with sessions and statistics, plus trainers for F2L, OLL,
 - **Case diagrams** generated from the algorithms themselves, including PLL arrows derived from the permutation and F2L pairs drawn from the slot's side.
 - **Progress page** with times and learning progress per case.
 - **Camera splits** (optional, per browser) – a webcam films each solve and [cubevision](https://github.com/10FX/cubevision) ([AMD fork](https://github.com/tobiaskeiner/cubevision)) reads the moves, giving cross, F2L, OLL and PLL times, moves, TPS and pauses. See [Camera splits](#camera-splits).
+- **Works offline** – install it as an app from the browser (Add to Home Screen). With no connection it still opens, times and scrambles (made in the browser by the same generator), and keeps every solve, training result and setting in the browser until the server has it, even across reloads. Offline install needs HTTPS (or `localhost`), which a Cloudflare tunnel or reverse proxy gives you.
 - Light and dark themes, works on phones and tablets.
 
 ## Quick start

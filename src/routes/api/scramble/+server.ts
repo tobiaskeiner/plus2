@@ -1,5 +1,5 @@
 import { json, error } from '@sveltejs/kit';
-import { randomScramble, caseScramble } from '#lib/server/scramble.ts';
+import { randomScramble, caseScramble } from '#lib/cube/scramble.ts';
 import { isAlgSet } from '#lib/cube/algs.ts';
 import { isSlot } from '#lib/cube/f2l.ts';
 import type { RequestHandler } from './$types';

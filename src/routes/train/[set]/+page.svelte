@@ -6,8 +6,8 @@
 	import MasteryBar from '#lib/components/MasteryBar.svelte';
 	import Sparkline from '#lib/components/Sparkline.svelte';
 	import { recentVsPrev, runProgress, statusCounts } from '#lib/insights.ts';
-	import { api, fetchScramble } from '#lib/api.ts';
-	import { persist } from '#lib/sync.svelte.ts';
+	import { fetchScramble } from '#lib/api.ts';
+	import { persist, send } from '#lib/sync.svelte.ts';
 	import { algsFor, casesFor, findCase, type AlgCase } from '#lib/cube/algs.ts';
 	import { SLOT_LABEL, SLOT_NAME, SLOTS, type Slot } from '#lib/cube/f2l.ts';
 	import { targetFor } from '#lib/settings.ts';
@@ -125,9 +125,8 @@
 	}
 
 	async function record(c: AlgCase, timeMs: number | null, grade: Grade | null, untimed = false): Promise<number> {
-		const body = { caseId: c.id, mode, timeMs, grade, untimed };
-		const url = `/api/train/${set}`;
-		const res = await persist('result', () => api.post<{ id: number; card: Card | null; stats: CaseStat | null }>(url, body));
+		const body = { caseId: c.id, mode, timeMs, grade, untimed, createdAt: Date.now() };
+		const res = await send<{ id: number; card: Card | null; stats: CaseStat | null }>('result', 'POST', `/api/train/${set}`, body);
 		if (res.stats) stats = new Map(stats).set(c.id, res.stats);
 		return res.id;
 	}
@@ -216,8 +215,7 @@
 			lr.graded = patch.grade;
 		}
 		const id = await lr.attempt;
-		const url = `/api/train/${set}`;
-		const res = await persist('result', () => api.patch<{ stats: CaseStat | null }>(url, { id, ...patch }));
+		const res = await send<{ stats: CaseStat | null }>('result', 'PATCH', `/api/train/${set}`, { id, ...patch });
 		if (res.stats) stats = new Map(stats).set(lr.c.id, res.stats);
 	}
 

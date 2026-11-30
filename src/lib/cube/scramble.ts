@@ -1,8 +1,8 @@
 import Cube from 'cubejs';
-import { applyAlg, invertAlg, recolor, SOLVED, AUFS, parseAlg, type State } from '#lib/cube/cube.ts';
-import { algsFor, findCase, OLL, PLL, slotsOf, type AlgSet } from '#lib/cube/algs.ts';
-import type { Slot } from '#lib/cube/f2l.ts';
-import { solveShort } from './solver.ts';
+import { applyAlg, invertAlg, recolor, SOLVED, AUFS, parseAlg, type State } from './cube';
+import { algsFor, findCase, OLL, PLL, slotsOf, type AlgSet } from './algs';
+import type { Slot } from './f2l';
+import { solveShort } from './solver';
 
 let ready = false;
 export function initSolver() {

@@ -22,3 +22,13 @@ export function idParam(v: string): number {
 }
 
 export const isPenalty = (v: unknown): v is 'none' | '+2' | 'dnf' => v === 'none' || v === '+2' || v === 'dnf';
+
+/**
+ * When the client says a solve or attempt happened (ms since 1970). It doubles as the
+ * write's identity: the client sends it again after a reload, and the server finds the
+ * first copy instead of storing a second. Anything implausible: undefined (now).
+ */
+export function clientTime(v: unknown): number | undefined {
+	if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) return undefined;
+	return v > Date.now() + 60_000 ? undefined : v;
+}

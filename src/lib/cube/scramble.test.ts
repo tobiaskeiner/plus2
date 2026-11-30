@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { randomScramble, caseScramble } from './scramble';
-import { applyAlg, SOLVED, f2lSolved, AUFS } from '../cube/cube';
-import { F2L, OLL, PLL, algsFor, slotsOf } from '../cube/algs';
-import { algSolves } from '../cube/cases';
-import { brokenSlots, crossSolved } from '../cube/f2l';
+import { applyAlg, SOLVED, f2lSolved, AUFS } from './cube';
+import { F2L, OLL, PLL, algsFor, slotsOf } from './algs';
+import { algSolves } from './cases';
+import { brokenSlots, crossSolved } from './f2l';
 
 describe('scrambles', () => {
 	it('random scramble reproduces its state', () => {

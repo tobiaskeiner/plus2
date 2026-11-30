@@ -2,8 +2,8 @@
 	import { untrack, onMount } from 'svelte';
 	import Timer, { type TimerResult } from '#lib/components/Timer.svelte';
 	import CubeNet from '#lib/components/CubeNet.svelte';
-	import { api, fetchScramble } from '#lib/api.ts';
-	import { persist } from '#lib/sync.svelte.ts';
+	import { fetchScramble } from '#lib/api.ts';
+	import { persist, send } from '#lib/sync.svelte.ts';
 	import { solveCross, CROSS_FACES, COLOR_OF, type CrossSolution } from '#lib/cube/cross.ts';
 	import { applyAlg, SOLVED, type Face } from '#lib/cube/cube.ts';
 	import { COLOR_SWATCH } from '#lib/colors.ts';
@@ -65,10 +65,10 @@
 		revealed = { scramble, state: cubeState, timeMs, results };
 		expanded = results[0].face;
 		const best = results[0];
-		const body = { face: settings.crossFace === 'all' ? 'all' : best.face, scramble, optimal: best.length, time_ms: timeMs };
+		const body = { face: settings.crossFace === 'all' ? 'all' : best.face, scramble, optimal: best.length, time_ms: timeMs, created_at: Date.now() };
 		// the next scramble loads at once; the timer waits for it, so no solve lands on this one again
 		nextScramble();
-		const a = await persist('cross', () => api.post<Attempt>('/api/cross', body));
+		const a = await send<Attempt>('cross', 'POST', '/api/cross', body);
 		attempts = [a, ...attempts].slice(0, 100);
 	}
 
@@ -77,6 +77,8 @@
 	}
 
 	onMount(() => {
+		// offline, this page came from the cache, scramble and all: don't hand out that one again
+		if (!navigator.onLine) nextScramble();
 		const key = (e: KeyboardEvent) => {
 			const t = e.target as HTMLElement;
 			if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;

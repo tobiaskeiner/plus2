@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { test, expect, open, spaceSolve, notice, breakRoute } from './fixtures';
+import { test, expect, open, spaceSolve, notice, breakRoute, holdRoute } from './fixtures';
 
 const trainOf = async (request: APIRequestContext, set: string) => (await request.get(`/api/train/${set}`)).json();
 const attemptCount = async (request: APIRequestContext, set: string) =>
@@ -173,19 +173,17 @@ test.describe('failures', () => {
 		await expect(notice(page)).toContainText('The server refused a training result');
 	});
 
-	test('the timer stays off while the next case cannot load', async ({ page }) => {
+	test('the timer stays off while the next case loads', async ({ page }) => {
 		await open(page, '/train/pll');
-		const broken = await breakRoute(page, '**/api/scramble**', 'abort');
+		await expect(page.getByRole('button', { name: /Skip/ })).toBeEnabled();
+		const hung = await holdRoute(page, '**/api/scramble**');
 		await page.keyboard.press('n');
-		await expect(notice(page)).toContainText('the next scramble');
 		await expect(page.locator('.case-card .label').first()).toContainText('loading');
 		await page.keyboard.down('Space');
 		await page.waitForTimeout(100);
 		await expect(page.getByRole('timer')).toHaveAttribute('data-phase', 'idle');
 		await page.keyboard.up('Space');
-		broken.heal();
-		await notice(page).getByRole('button', { name: 'Try again' }).click();
-		await expect(notice(page)).toBeHidden();
+		hung.release();
 		await expect(page.locator('.case-card .label').first()).not.toContainText('loading');
 	});
 

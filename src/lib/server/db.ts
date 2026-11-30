@@ -156,14 +156,23 @@ export function listSolves(sessionId: number): Solve[] {
 	).map(fromRow);
 }
 export function addSolve(
-	s: Omit<Solve, 'id' | 'created_at' | 'comment' | 'analysis'> & { created_at?: number; analysis?: SolveAnalysis | null }
+	s: Omit<Solve, 'id' | 'created_at' | 'comment' | 'analysis'> & { created_at?: number; comment?: string; analysis?: SolveAnalysis | null }
 ): Solve {
 	const created_at = s.created_at ?? Date.now();
 	const analysis = s.analysis ?? null;
+	const comment = s.comment ?? '';
+	const time_ms = Math.round(s.time_ms);
 	const r = db
-		.prepare(`INSERT INTO solves (session_id, time_ms, penalty, scramble, created_at, analysis) VALUES (?, ?, ?, ?, ?, ?)`)
-		.run(s.session_id, Math.round(s.time_ms), s.penalty, s.scramble, created_at, analysis ? JSON.stringify(analysis) : null);
-	return { ...s, id: Number(r.lastInsertRowid), comment: '', created_at, analysis };
+		.prepare(`INSERT INTO solves (session_id, time_ms, penalty, scramble, comment, created_at, analysis) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+		.run(s.session_id, time_ms, s.penalty, s.scramble, comment, created_at, analysis ? JSON.stringify(analysis) : null);
+	return { ...s, time_ms, id: Number(r.lastInsertRowid), comment, created_at, analysis };
+}
+/** The solve a client already sent: same session, time and moment it was done. */
+export function findSolve(sessionId: number, createdAt: number, timeMs: number): Solve | null {
+	const r = db
+		.prepare(`SELECT * FROM solves WHERE session_id = ? AND created_at = ? AND time_ms = ?`)
+		.get(sessionId, createdAt, Math.round(timeMs)) as unknown as SolveRow | undefined;
+	return r ? fromRow(r) : null;
 }
 export function updateSolve(id: number, patch: { penalty?: Penalty; comment?: string; analysis?: SolveAnalysis }) {
 	if (patch.analysis) db.prepare(`UPDATE solves SET analysis = ? WHERE id = ?`).run(JSON.stringify(patch.analysis), id);
@@ -224,7 +233,8 @@ export function addAttempt(
 	timeMs: number | null,
 	grade: number | null,
 	prevCard: Card | null = null,
-	untimed = false
+	untimed = false,
+	createdAt = Date.now()
 ): number {
 	const r = db
 		.prepare(`INSERT INTO attempts (set_name, case_id, mode, time_ms, grade, prev_card, untimed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -236,9 +246,16 @@ export function addAttempt(
 			grade,
 			prevCard ? JSON.stringify(prevCard) : null,
 			untimed && timeMs === null ? 1 : 0,
-			Date.now()
+			createdAt
 		);
 	return Number(r.lastInsertRowid);
+}
+/** Id of the attempt a client already sent: same case and moment. */
+export function findAttemptId(set: string, caseId: string, createdAt: number): number | null {
+	const r = db.prepare(`SELECT id FROM attempts WHERE set_name = ? AND case_id = ? AND created_at = ?`).get(set, caseId, createdAt) as
+		| { id: number }
+		| undefined;
+	return r?.id ?? null;
 }
 export function getAttempt(id: number): Attempt | undefined {
 	return db.prepare(`SELECT * FROM attempts WHERE id = ?`).get(id) as unknown as Attempt | undefined;
@@ -313,12 +330,16 @@ export interface CrossAttempt {
 	time_ms: number | null;
 	created_at: number;
 }
-export function addCrossAttempt(a: Omit<CrossAttempt, 'id' | 'created_at'>): CrossAttempt {
-	const created_at = Date.now();
+export function addCrossAttempt(a: Omit<CrossAttempt, 'id' | 'created_at'> & { created_at?: number }): CrossAttempt {
+	const created_at = a.created_at ?? Date.now();
 	const r = db
 		.prepare(`INSERT INTO cross_attempts (face, scramble, optimal, time_ms, created_at) VALUES (?, ?, ?, ?, ?)`)
 		.run(a.face, a.scramble, a.optimal, a.time_ms === null ? null : Math.round(a.time_ms), created_at);
-	return { ...a, id: Number(r.lastInsertRowid), created_at };
+	return { face: a.face, scramble: a.scramble, optimal: a.optimal, time_ms: a.time_ms, id: Number(r.lastInsertRowid), created_at };
+}
+/** The cross attempt a client already sent. */
+export function findCrossAttempt(createdAt: number, scramble: string): CrossAttempt | null {
+	return (db.prepare(`SELECT * FROM cross_attempts WHERE created_at = ? AND scramble = ?`).get(createdAt, scramble) as unknown as CrossAttempt) ?? null;
 }
 export function listCrossAttempts(limit = 50): CrossAttempt[] {
 	return db.prepare(`SELECT * FROM cross_attempts ORDER BY id DESC LIMIT ?`).all(limit) as unknown as CrossAttempt[];

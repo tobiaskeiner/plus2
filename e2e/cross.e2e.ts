@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test';
-import { test, expect, open, spaceSolve, notice, breakRoute } from './fixtures';
+import { test, expect, open, spaceSolve, notice, breakRoute, holdRoute } from './fixtures';
 
 const crossOf = async (request: APIRequestContext) => (await request.get('/api/cross')).json();
 const solutions = (page: import('@playwright/test').Page) => page.getByRole('complementary', { name: 'Optimal solutions' });
@@ -49,17 +49,15 @@ test('a cross attempt that cannot be saved waits and is sent on retry', async ({
 	await expect.poll(async () => (await crossOf(request)).length).toBe(1);
 });
 
-test('the timer waits while the next scramble cannot load', async ({ page }) => {
+test('the timer waits while the next scramble loads', async ({ page }) => {
 	await open(page, '/cross');
-	const broken = await breakRoute(page, '**/api/scramble**', 'abort');
+	const hung = await holdRoute(page, '**/api/scramble**');
 	await page.keyboard.press('n');
-	await expect(notice(page)).toContainText('the next scramble');
 	await expect(page.getByRole('button', { name: /New scramble/ })).toBeDisabled();
 	await page.keyboard.down('Space');
 	await page.waitForTimeout(100);
 	await expect(page.getByRole('timer')).toHaveAttribute('data-phase', 'idle');
 	await page.keyboard.up('Space');
-	broken.heal();
-	await notice(page).getByRole('button', { name: 'Try again' }).click();
+	hung.release();
 	await expect(page.getByRole('button', { name: /New scramble/ })).toBeEnabled();
 });
