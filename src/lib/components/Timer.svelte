@@ -48,6 +48,9 @@
 	let raf = 0;
 	let pressed = false; // a key/touch is currently down that belongs to us
 	let waitingRelease = false; // the press that stopped the timer must be released first
+	// the tap that stopped the timer must not also click whatever appears under the finger
+	let swallowClick = false;
+	let swallowTimer: ReturnType<typeof setTimeout> | null = null;
 	let inInspection = $state(false);
 	let alerted = { 8: false, 12: false };
 
@@ -216,22 +219,45 @@
 		const pdown = (e: PointerEvent) => {
 			if (phase !== 'running') return;
 			e.preventDefault();
+			// preventDefault on pointerdown does not cancel the click that follows the tap,
+			// and that click would land on the result buttons (e.g. DNF) rendered by the stop
+			if (swallowTimer) clearTimeout(swallowTimer);
+			swallowTimer = null;
+			swallowClick = true;
 			press(false);
 		};
 		const pup = () => {
 			if (waitingRelease) release(true);
+			if (swallowClick && !swallowTimer) {
+				// the click follows pointerup right away; drop the guard if it never comes
+				swallowTimer = setTimeout(() => {
+					swallowClick = false;
+					swallowTimer = null;
+				}, 500);
+			}
+		};
+		const click = (e: MouseEvent) => {
+			if (!swallowClick) return;
+			swallowClick = false;
+			if (swallowTimer) clearTimeout(swallowTimer);
+			swallowTimer = null;
+			e.preventDefault();
+			e.stopImmediatePropagation();
 		};
 		window.addEventListener('keydown', down);
 		window.addEventListener('keyup', up);
 		window.addEventListener('pointerdown', pdown);
 		window.addEventListener('pointerup', pup);
 		window.addEventListener('pointercancel', pup);
+		window.addEventListener('click', click, true);
 		return () => {
 			window.removeEventListener('keydown', down);
 			window.removeEventListener('keyup', up);
 			window.removeEventListener('pointerdown', pdown);
 			window.removeEventListener('pointerup', pup);
 			window.removeEventListener('pointercancel', pup);
+			window.removeEventListener('click', click, true);
+			if (swallowTimer) clearTimeout(swallowTimer);
 			cancelAnimationFrame(raf);
 			clearHold();
 			document.documentElement.dataset.timing = 'false';
