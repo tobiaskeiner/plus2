@@ -1,20 +1,20 @@
 # ---- build ----
-FROM node:24-slim AS build
+FROM node:26-slim AS build
 WORKDIR /app
-RUN corepack enable
+# Node 25+ no longer bundles corepack, so install it to get the pinned pnpm
+RUN npm install -g corepack@0.36.0 && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm run build && pnpm prune --prod
 
 # ---- run ----
-FROM node:24-slim
+FROM node:26-slim
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000 \
     DATA_DIR=/data \
-    BODY_SIZE_LIMIT=64M \
-    NODE_OPTIONS=--disable-warning=ExperimentalWarning
+    BODY_SIZE_LIMIT=64M
 RUN mkdir -p /data && chown node:node /data
 COPY --from=build --chown=node:node /app/package.json ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules

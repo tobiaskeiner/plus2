@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/tobiaskeiner/plus2/actions/workflows/ci.yml"><img src="https://github.com/tobiaskeiner/plus2/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
-  <img src="https://img.shields.io/badge/node-%E2%89%A522.5-5fa04e?logo=nodedotjs&logoColor=white" alt="Node ≥22.5">
+  <img src="https://img.shields.io/badge/node-%E2%89%A526-5fa04e?logo=nodedotjs&logoColor=white" alt="Node ≥26">
   <img src="https://img.shields.io/badge/pnpm-12-f69220?logo=pnpm&logoColor=white" alt="pnpm 12">
   <img src="https://img.shields.io/badge/SvelteKit-Svelte%205-ff3e00?logo=svelte&logoColor=white" alt="SvelteKit / Svelte 5">
   <img src="https://img.shields.io/badge/SQLite-node%3Asqlite-003b57?logo=sqlite&logoColor=white" alt="SQLite">
@@ -76,7 +76,7 @@ Then turn on **Settings → Camera splits → Film solves** in that browser, and
 
 ## Development
 
-Requires Node 22.5+ (for the built-in `node:sqlite`) and pnpm 12 (`corepack enable` picks the right version).
+Requires Node 26+ (see `.nvmrc`) and pnpm 12. Node 25+ no longer ships corepack, so run `npm install -g corepack && corepack enable` once and it picks the right pnpm version.
 
 ```sh
 pnpm install
