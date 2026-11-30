@@ -36,3 +36,8 @@ skills-lock.json
 /.algs/
 /idea.md
 .vitest
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/

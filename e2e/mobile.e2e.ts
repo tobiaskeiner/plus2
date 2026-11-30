@@ -1,0 +1,59 @@
+/** Phones: touch-and-hold to start, a tap anywhere to stop (runs in the "phone" project). */
+import type { Page, CDPSession, Locator } from '@playwright/test';
+import { test, expect, open } from './fixtures';
+
+async function point(l: Locator) {
+	const b = (await l.boundingBox())!;
+	return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+const touch = (cdp: CDPSession, type: 'touchStart' | 'touchEnd', p: { x: number; y: number }) =>
+	cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: p.x, y: p.y }] });
+
+async function touchSolve(page: Page, cdp: CDPSession, stopAt?: Locator) {
+	const pad = page.getByRole('timer');
+	const at = await point(pad);
+	await touch(cdp, 'touchStart', at);
+	await expect(pad).toHaveAttribute('data-phase', 'ready');
+	await touch(cdp, 'touchEnd', at);
+	await expect(pad).toHaveAttribute('data-phase', 'running');
+	await page.waitForTimeout(80);
+	const stop = stopAt ? await point(stopAt) : at;
+	await touch(cdp, 'touchStart', stop);
+	await expect(pad).toHaveAttribute('data-phase', 'stopped');
+	await touch(cdp, 'touchEnd', stop);
+}
+
+test('touch and hold starts the timer, a tap stops it', async ({ page, request }) => {
+	await open(page, '/');
+	const cdp = await page.context().newCDPSession(page);
+	await touchSolve(page, cdp);
+	await expect.poll(async () => {
+		const [s] = await (await request.get('/api/sessions')).json();
+		return (await (await request.get(`/api/sessions/${s.id}/solves`)).json()).length;
+	}).toBe(1);
+});
+
+test('the tap that stops the timer does not press the button under the finger', async ({ page, request }) => {
+	await open(page, '/');
+	const cdp = await page.context().newCDPSession(page);
+	await touchSolve(page, cdp);
+	// the DNF button of the last solve sits where the finger lands
+	const dnf = page.getByLabel('Last solve').getByRole('button', { name: 'DNF' });
+	await expect(dnf).toBeVisible();
+	await touchSolve(page, cdp, dnf);
+	await page.waitForTimeout(700);
+	await expect(dnf).toHaveAttribute('aria-pressed', 'false');
+	const [s] = await (await request.get('/api/sessions')).json();
+	const solves = await (await request.get(`/api/sessions/${s.id}/solves`)).json();
+	expect(solves.map((x: { penalty: string }) => x.penalty)).toEqual(['none', 'none']);
+});
+
+test('the menu opens on a phone and navigates', async ({ page }) => {
+	await open(page, '/');
+	await page.getByRole('button', { name: 'Menu' }).click();
+	const sheet = page.locator('#sheet');
+	await expect(sheet).toBeVisible();
+	await sheet.getByRole('link', { name: 'PLL algorithms' }).click();
+	await expect(page).toHaveURL(/\/algs\/pll$/);
+	await expect(sheet).toBeHidden();
+});
