@@ -43,6 +43,8 @@
 		scramble: string;
 		slot?: Slot;
 		timeMs: number | null;
+		/** solved without the timer: no time, but not a DNF */
+		untimed: boolean;
 		suggested: Grade;
 		graded: Grade | null;
 		/** card before this attempt, so a grade can be changed afterwards */
@@ -51,11 +53,11 @@
 		attempt: Promise<number> | null;
 	}
 	let lastResult = $state<LastResult | null>(null);
-	let history = $state<{ c: AlgCase; scramble: string; slot?: Slot; timeMs: number | null }[]>([]);
+	let history = $state<{ c: AlgCase; scramble: string; slot?: Slot; timeMs: number | null; untimed?: boolean }[]>([]);
 	let awaitingGrade = $state(false);
 	let recentIds: string[] = []; // cases shown, newest first
 	/** this run (since the page or mode was opened) */
-	let run = $state({ times: [] as number[], dnfs: 0 });
+	let run = $state({ times: [] as number[], dnfs: 0, untimed: 0 });
 	let runStart = $state.raw(new Map<string, CardStatus>());
 
 	const selected = $derived(settings.selected[set]);
@@ -65,6 +67,9 @@
 		return all;
 	});
 	const target = $derived(targetFor(settings, set));
+	const timed = $derived(settings.trainTimer);
+	/** untimed Learn: the grade Space gives (peeking caps it at Hard, as with the timer) */
+	const untimedGrade = $derived<Grade>(peeked ? 2 : 3);
 
 	const counts = $derived.by(() => {
 		const now = Date.now();
@@ -119,8 +124,8 @@
 		}
 	}
 
-	async function record(c: AlgCase, timeMs: number | null, grade: Grade | null): Promise<number> {
-		const body = { caseId: c.id, mode, timeMs, grade };
+	async function record(c: AlgCase, timeMs: number | null, grade: Grade | null, untimed = false): Promise<number> {
+		const body = { caseId: c.id, mode, timeMs, grade, untimed };
 		const url = `/api/train/${set}`;
 		const res = await persist('result', () => api.post<{ id: number; card: Card | null; stats: CaseStat | null }>(url, body));
 		if (res.stats) stats = new Map(stats).set(c.id, res.stats);
@@ -144,11 +149,27 @@
 		if (timeMs === null) run.dnfs++;
 		else run.times.push(timeMs);
 		if (mode === 'learn') {
-			lastResult = { c, scramble, slot, timeMs, suggested: suggestGrade(timeMs, target, peeked), graded: null, prevCard: null, attempt: null };
+			lastResult = { c, scramble, slot, timeMs, untimed: false, suggested: suggestGrade(timeMs, target, peeked), graded: null, prevCard: null, attempt: null };
 			if (settings.autoGrade) grade(lastResult.suggested);
 			else awaitingGrade = true;
 		} else {
-			lastResult = { c, scramble, slot, timeMs, suggested: 3, graded: null, prevCard: null, attempt: record(c, timeMs, null) };
+			lastResult = { c, scramble, slot, timeMs, untimed: false, suggested: 3, graded: null, prevCard: null, attempt: record(c, timeMs, null) };
+			next();
+		}
+	}
+
+	/** Without the timer: the case is solved; in Learn mode `g` is how it went. */
+	function solvedUntimed(g?: Grade) {
+		if (!current || loading || awaitingGrade) return;
+		if (mode === 'learn' && !g) return;
+		const { c, scramble, slot } = current;
+		history = [{ c, scramble, slot, timeMs: null, untimed: true }, ...history].slice(0, 12);
+		run.untimed++;
+		if (mode === 'learn') {
+			lastResult = { c, scramble, slot, timeMs: null, untimed: true, suggested: g!, graded: null, prevCard: null, attempt: null };
+			grade(g!);
+		} else {
+			lastResult = { c, scramble, slot, timeMs: null, untimed: true, suggested: 3, graded: null, prevCard: null, attempt: record(c, null, null, true) };
 			next();
 		}
 	}
@@ -162,7 +183,7 @@
 		cards = new Map(cards).set(c.id, schedule(prevCard, g));
 		lastResult.graded = g;
 		lastResult.prevCard = prevCard;
-		lastResult.attempt = record(c, lastResult.timeMs, g);
+		lastResult.attempt = record(c, lastResult.timeMs, g, lastResult.untimed);
 		awaitingGrade = false;
 		next();
 	}
@@ -173,9 +194,16 @@
 			const i = run.times.lastIndexOf(lastResult.timeMs);
 			if (i >= 0) run.times.splice(i, 1);
 			run.dnfs++;
+		} else if (t === null && lastResult.untimed) {
+			run.untimed--;
+			run.dnfs++;
 		}
 		lastResult.timeMs = t;
-		if (history[0]?.c === lastResult.c) history[0].timeMs = t;
+		lastResult.untimed = false;
+		if (history[0]?.c === lastResult.c) {
+			history[0].timeMs = t;
+			history[0].untimed = false;
+		}
 	}
 
 	/** Change the last, already stored attempt: drop its time and/or give it another grade. */
@@ -200,7 +228,9 @@
 		else if (lastResult.attempt) amend(lastResult.graded ? { dnf: true, grade: 1 } : { dnf: true });
 	}
 	const canMarkWrong = $derived(
-		!!lastResult && (awaitingGrade || (!!lastResult.attempt && (lastResult.timeMs !== null || (!!lastResult.graded && lastResult.graded > 1))))
+		!!lastResult &&
+			(awaitingGrade ||
+				(!!lastResult.attempt && (lastResult.timeMs !== null || lastResult.untimed || (!!lastResult.graded && lastResult.graded > 1))))
 	);
 
 	function dontKnow() {
@@ -208,7 +238,7 @@
 		const { c, scramble, slot } = current;
 		history = [{ c, scramble, slot, timeMs: null }, ...history].slice(0, 12);
 		run.dnfs++;
-		lastResult = { c, scramble, slot, timeMs: null, suggested: 1, graded: null, prevCard: null, attempt: null };
+		lastResult = { c, scramble, slot, timeMs: null, untimed: false, suggested: 1, graded: null, prevCard: null, attempt: null };
 		if (settings.autoGrade) grade(1);
 		else awaitingGrade = true;
 	}
@@ -228,7 +258,7 @@
 			lastResult = null;
 			history = [];
 			recentIds = [];
-			run = { times: [], dnfs: 0 };
+			run = { times: [], dnfs: 0, untimed: 0 };
 			runStart = new Map([...cards].map(([id, c]) => [id, status(c)]));
 			next();
 		});
@@ -251,6 +281,17 @@
 					if (lastResult) grade(lastResult.suggested);
 				}
 				return;
+			}
+			if (!timed && current && !loading) {
+				if (mode === 'learn' && ['1', '2', '3', '4'].includes(e.key)) {
+					solvedUntimed(+e.key as Grade);
+					return;
+				}
+				if (e.code === 'Space' || e.key === 'Enter') {
+					e.preventDefault();
+					solvedUntimed(mode === 'learn' ? untimedGrade : undefined);
+					return;
+				}
 			}
 			if (mode === 'learn' && lastResult?.graded && ['1', '2', '3', '4'].includes(e.key) && +e.key !== lastResult.graded) {
 				amend({ grade: +e.key as Grade });
@@ -340,6 +381,32 @@
 					{/if}
 				</div>
 
+				{#if !timed}
+					<div class="untimed" aria-label="Solve without the timer">
+						{#if mode === 'learn'}
+							<p class="untimed__q">Solved it? Say how it went.</p>
+							<div class="grades">
+								{#each [1, 2, 3, 4] as const as g (g)}
+									<button
+										class="btn {g === untimedGrade ? 'btn--primary' : 'btn--secondary'}"
+										onclick={() => solvedUntimed(g)}
+										disabled={awaitingGrade || !current || loading}
+									>
+										{GRADE_LABEL[g]} <kbd>{g}</kbd>
+									</button>
+								{/each}
+							</div>
+							<p class="label untimed__hint">
+								<span class="fine"><kbd>Space</kbd> gives {GRADE_LABEL[untimedGrade]}</span><span class="coarse">No timer: grade each case yourself</span>
+							</p>
+						{:else}
+							<p class="untimed__q">Solve the case at your own pace.</p>
+							<button class="btn btn--primary untimed__done" onclick={() => solvedUntimed()} disabled={!current || loading}>
+								Solved, next case <kbd>Space</kbd>
+							</button>
+						{/if}
+					</div>
+				{:else}
 				<Timer
 					size="lg"
 					holdMs={settings.holdMs}
@@ -350,6 +417,7 @@
 					shownPenalty={lastResult && lastResult.timeMs === null ? 'dnf' : 'none'}
 					{onstop}
 				/>
+				{/if}
 
 				{#if canMarkWrong && !awaitingGrade}
 					<button class="btn btn--secondary btn--sm wrong wrong-inline" onclick={markWrong}>Solved it wrong · DNF</button>
@@ -399,7 +467,7 @@
 							{/each}
 						</ul>
 						<dl class="run">
-							<div><dt class="label">This run</dt><dd class="mono">{run.times.length + run.dnfs}</dd></div>
+							<div><dt class="label">This run</dt><dd class="mono">{run.times.length + run.dnfs + run.untimed}</dd></div>
 							<div><dt class="label">Mean</dt><dd class="mono">{formatTime(runMean)}</dd></div>
 							<div><dt class="label">Started</dt><dd class="mono">{progress.started.length}</dd></div>
 							<div><dt class="label">Now known</dt><dd class="mono" class:up={progress.mastered.length}>{progress.mastered.length}</dd></div>
@@ -412,7 +480,7 @@
 					<div class="panel result">
 						<div class="result__head">
 							<span class="label">Last case</span>
-							<span class="mono time">{lastResult.timeMs === null ? 'not solved' : formatTime(lastResult.timeMs)}</span>
+							<span class="mono time">{lastResult.untimed ? 'no timer' : lastResult.timeMs === null ? 'not solved' : formatTime(lastResult.timeMs)}</span>
 						</div>
 						<div class="last-scramble">
 							<p class="label">Scramble</p>
@@ -482,7 +550,7 @@
 						<p class="label">This run</p>
 						<ol>
 							{#each history.slice(1) as h, i (i)}
-								<li title={h.scramble}><span>{h.c.name}</span><span class="mono">{h.timeMs === null ? '–' : formatTime(h.timeMs)}</span></li>
+								<li title={h.scramble}><span>{h.c.name}</span><span class="mono">{h.untimed ? 'done' : h.timeMs === null ? '–' : formatTime(h.timeMs)}</span></li>
 							{/each}
 						</ol>
 					</div>
@@ -534,6 +602,45 @@
 	}
 	.spacer {
 		flex: 1;
+	}
+	.untimed {
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		gap: var(--s-4);
+		min-height: 220px;
+		padding: var(--s-5) 0;
+	}
+	.untimed__q {
+		font-size: var(--t-h3);
+		font-weight: 500;
+		text-align: center;
+	}
+	.untimed .grades {
+		width: min(100%, 520px);
+	}
+	.untimed .grades .btn {
+		height: 52px;
+	}
+	.untimed__done {
+		min-width: 200px;
+	}
+	.untimed__done kbd,
+	.untimed .btn--primary kbd {
+		background: transparent;
+		color: inherit;
+		border-color: color-mix(in oklab, currentColor 40%, transparent);
+	}
+	.untimed__hint .coarse {
+		display: none;
+	}
+	@media (pointer: coarse) {
+		.untimed__hint .fine {
+			display: none;
+		}
+		.untimed__hint .coarse {
+			display: inline;
+		}
 	}
 	.slots {
 		display: flex;

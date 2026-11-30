@@ -5,7 +5,7 @@
 	import Sparkline from '#lib/components/Sparkline.svelte';
 	import DayChart from '#lib/components/DayChart.svelte';
 	import { casesFor, groupsFor, type AlgCase } from '#lib/cube/algs.ts';
-	import { caseInsights, dailyMeans, expectedTime, groupInsights, statusCounts, type CaseInsight } from '#lib/insights.ts';
+	import { caseInsights, dailyMeans, isDnf, expectedTime, groupInsights, statusCounts, type CaseInsight } from '#lib/insights.ts';
 	import { status, type Card, type CardStatus } from '#lib/srs.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
 	import { formatTime } from '#lib/stats.ts';
@@ -35,7 +35,7 @@
 	const avg = $derived(practised.length ? practised.reduce((a, c) => a + ins.get(c.id)!.recent!, 0) / practised.length : null);
 	const expected = $derived(expectedTime(cases, ins));
 	const underTarget = $derived(practised.filter((c) => ins.get(c.id)!.recent! <= target).length);
-	const dnfs = $derived(attempts.filter((a) => a.time_ms === null).length);
+	const dnfs = $derived(attempts.filter(isDnf).length);
 	const mastery = $derived(statusCounts(cases.map((c) => c.id), cards));
 	const groupRows = $derived(groupInsights(groups, cases, ins, cards));
 	const groupMax = $derived(Math.max(target, ...groupRows.map((g) => g.recent ?? 0)));

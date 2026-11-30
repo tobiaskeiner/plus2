@@ -66,6 +66,9 @@ CREATE TABLE IF NOT EXISTS cross_attempts (
 // attempts.prev_card: the card before this attempt rescheduled it, so a grade can be amended
 if (!(db.prepare(`PRAGMA table_info(attempts)`).all() as { name: string }[]).some((c) => c.name === 'prev_card'))
 	db.exec(`ALTER TABLE attempts ADD COLUMN prev_card TEXT`);
+// attempts.untimed: solved without the timer and graded by hand, so no time but not a DNF either
+if (!(db.prepare(`PRAGMA table_info(attempts)`).all() as { name: string }[]).some((c) => c.name === 'untimed'))
+	db.exec(`ALTER TABLE attempts ADD COLUMN untimed INTEGER NOT NULL DEFAULT 0`);
 
 // solves.analysis: the camera's reading of the solve (JSON), when it was filmed
 if (!(db.prepare(`PRAGMA table_info(solves)`).all() as { name: string }[]).some((c) => c.name === 'analysis'))
@@ -210,6 +213,8 @@ export interface Attempt {
 	time_ms: number | null;
 	grade: number | null;
 	prev_card: string | null;
+	/** 1: solved without the timer, so `time_ms` is null without it being a DNF */
+	untimed: number;
 	created_at: number;
 }
 export function addAttempt(
@@ -218,11 +223,21 @@ export function addAttempt(
 	mode: string,
 	timeMs: number | null,
 	grade: number | null,
-	prevCard: Card | null = null
+	prevCard: Card | null = null,
+	untimed = false
 ): number {
 	const r = db
-		.prepare(`INSERT INTO attempts (set_name, case_id, mode, time_ms, grade, prev_card, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-		.run(set, caseId, mode, timeMs === null ? null : Math.round(timeMs), grade, prevCard ? JSON.stringify(prevCard) : null, Date.now());
+		.prepare(`INSERT INTO attempts (set_name, case_id, mode, time_ms, grade, prev_card, untimed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+		.run(
+			set,
+			caseId,
+			mode,
+			timeMs === null ? null : Math.round(timeMs),
+			grade,
+			prevCard ? JSON.stringify(prevCard) : null,
+			untimed && timeMs === null ? 1 : 0,
+			Date.now()
+		);
 	return Number(r.lastInsertRowid);
 }
 export function getAttempt(id: number): Attempt | undefined {
@@ -233,16 +248,21 @@ export function lastAttemptId(set: string, caseId: string): number | null {
 	const r = db.prepare(`SELECT MAX(id) AS id FROM attempts WHERE set_name = ? AND case_id = ?`).get(set, caseId) as { id: number | null };
 	return r.id;
 }
-export function updateAttempt(id: number, timeMs: number | null, grade: number | null) {
-	db.prepare(`UPDATE attempts SET time_ms = ?, grade = ? WHERE id = ?`).run(timeMs === null ? null : Math.round(timeMs), grade, id);
+export function updateAttempt(id: number, timeMs: number | null, grade: number | null, untimed: boolean) {
+	db.prepare(`UPDATE attempts SET time_ms = ?, grade = ?, untimed = ? WHERE id = ?`).run(
+		timeMs === null ? null : Math.round(timeMs),
+		grade,
+		untimed && timeMs === null ? 1 : 0,
+		id
+	);
 }
-/** Per-case attempt stats of a set (or of one case of it), in one pass over the attempts. */
+/** Per-case attempt stats of a set (or of one case of it), in one pass over the attempts. Untimed attempts are left out. */
 export function caseStats(set: string, caseId?: string): CaseStat[] {
 	const rows = db
 		.prepare(
 			`SELECT case_id, time_ms, ROW_NUMBER() OVER (PARTITION BY case_id ORDER BY id DESC) AS n,
 			   SUM(time_ms IS NOT NULL) OVER (PARTITION BY case_id ORDER BY id DESC) AS timed
-			 FROM attempts WHERE set_name = ? AND (? IS NULL OR case_id = ?) ORDER BY case_id, id DESC`
+			 FROM attempts WHERE set_name = ? AND (? IS NULL OR case_id = ?) AND untimed = 0 ORDER BY case_id, id DESC`
 		)
 		.all(set, caseId ?? null, caseId ?? null) as { case_id: string; time_ms: number | null; n: number; timed: number }[];
 	const by = new Map<string, { stat: CaseStat; sum: number; recentSum: number; recentN: number }>();
@@ -274,12 +294,13 @@ export interface AttemptRow {
 	mode: string;
 	time_ms: number | null;
 	grade: number | null;
+	untimed: number;
 	created_at: number;
 }
 /** Every attempt of a set, oldest first. */
 export function listAttempts(set: string): AttemptRow[] {
 	return db
-		.prepare(`SELECT case_id, mode, time_ms, grade, created_at FROM attempts WHERE set_name = ? ORDER BY id ASC`)
+		.prepare(`SELECT case_id, mode, time_ms, grade, untimed, created_at FROM attempts WHERE set_name = ? ORDER BY id ASC`)
 		.all(set) as unknown as AttemptRow[];
 }
 

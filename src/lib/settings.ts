@@ -19,6 +19,8 @@ export interface Settings {
 	maxLearning: number;
 	/** Learn mode: apply the suggested grade without asking */
 	autoGrade: boolean;
+	/** F2L/OLL/PLL trainers: time each case; off, you solve at your own pace and grade it yourself */
+	trainTimer: boolean;
 	/** OLL scrambles also mix the last-layer permutation (longer scrambles) */
 	ollRandomPll: boolean;
 	selected: Record<AlgSet, string[]>;
@@ -39,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	learnPool: 'all',
 	maxLearning: 4,
 	autoGrade: true,
+	trainTimer: true,
 	ollRandomPll: false,
 	selected: { f2l: [], oll: [], pll: [] }
 };

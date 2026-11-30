@@ -40,6 +40,8 @@ export interface BackupAttempt {
 	time_ms: number | null;
 	grade: number | null;
 	prev_card: string | null;
+	/** 1: solved without the timer (absent in older backups) */
+	untimed?: number;
 	created_at: number;
 }
 export interface BackupCrossAttempt {
@@ -153,6 +155,7 @@ function parsePlus2(raw: Record<string, unknown>): Backup {
 			time_ms: intOrNull(a.time_ms, w),
 			grade: intOrNull(a.grade, w),
 			prev_card: a.prev_card === null || a.prev_card === undefined ? null : text(a.prev_card),
+			untimed: a.untimed === 1 || a.untimed === true ? 1 : 0,
 			created_at: int(a.created_at, w)
 		};
 	});

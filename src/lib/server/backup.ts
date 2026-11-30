@@ -25,7 +25,7 @@ export function exportBackup(): Backup {
 			}
 		}),
 		cards: all(`SELECT set_name, case_id, ease, interval_min, due, reps, lapses, seen FROM cards ORDER BY set_name, case_id`),
-		attempts: all(`SELECT id, set_name, case_id, mode, time_ms, grade, prev_card, created_at FROM attempts ORDER BY id`),
+		attempts: all(`SELECT id, set_name, case_id, mode, time_ms, grade, prev_card, untimed, created_at FROM attempts ORDER BY id`),
 		cross_attempts: all(`SELECT face, scramble, optimal, time_ms, created_at FROM cross_attempts ORDER BY id`)
 	};
 }
@@ -74,9 +74,9 @@ function replace(b: Backup): ImportCounts {
 	for (const s of b.solves) sol.run(s.session_id, s.time_ms, s.penalty, s.scramble, s.comment, s.created_at, s.analysis ? JSON.stringify(s.analysis) : null);
 	insertCards(b, false);
 	const att = db.prepare(
-		`INSERT INTO attempts (id, set_name, case_id, mode, time_ms, grade, prev_card, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+		`INSERT INTO attempts (id, set_name, case_id, mode, time_ms, grade, prev_card, untimed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	);
-	for (const a of b.attempts) att.run(a.id ?? null, a.set_name, a.case_id, a.mode, a.time_ms, a.grade, a.prev_card, a.created_at);
+	for (const a of b.attempts) att.run(a.id ?? null, a.set_name, a.case_id, a.mode, a.time_ms, a.grade, a.prev_card, a.untimed ?? 0, a.created_at);
 	const cro = db.prepare(`INSERT INTO cross_attempts (face, scramble, optimal, time_ms, created_at) VALUES (?, ?, ?, ?, ?)`);
 	for (const a of b.cross_attempts) cro.run(a.face, a.scramble, a.optimal, a.time_ms, a.created_at);
 
@@ -120,12 +120,12 @@ function merge(b: Backup): ImportCounts {
 
 	const attExists = db.prepare(`SELECT 1 FROM attempts WHERE set_name = ? AND case_id = ? AND mode = ? AND created_at = ?`);
 	const att = db.prepare(
-		`INSERT INTO attempts (set_name, case_id, mode, time_ms, grade, prev_card, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+		`INSERT INTO attempts (set_name, case_id, mode, time_ms, grade, prev_card, untimed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 	);
 	for (const a of b.attempts) {
 		if (attExists.get(a.set_name, a.case_id, a.mode, a.created_at)) continue;
 		// prev_card only undoes the newest attempt of a case; a merged one is never that, so drop it
-		att.run(a.set_name, a.case_id, a.mode, a.time_ms, a.grade, null, a.created_at);
+		att.run(a.set_name, a.case_id, a.mode, a.time_ms, a.grade, null, a.untimed ?? 0, a.created_at);
 		counts.attempts++;
 	}
 

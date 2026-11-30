@@ -18,6 +18,12 @@ describe('insights', () => {
 		expect(i.get('t')).toMatchObject({ tries: 3, dnfs: 1, best: 1500, mean: 1750, last: [2000, null, 1500] });
 		expect(i.get('h')!.tries).toBe(1);
 	});
+	it('untimed attempts are tries, not DNFs or times', () => {
+		const u = { ...at('t', null), untimed: 1 };
+		const i = caseInsights([at('t', 2000), u, at('t', null)]);
+		expect(i.get('t')).toMatchObject({ tries: 3, dnfs: 1, mean: 2000, last: [2000, null] });
+		expect(dailyMeans([at('t', 2000), u])[0]).toMatchObject({ tries: 2, dnfs: 0, mean: 2000 });
+	});
 	it('daily means group by local day', () => {
 		const d1 = new Date(2026, 0, 1, 10).getTime();
 		const d2 = new Date(2026, 0, 2, 9).getTime();
