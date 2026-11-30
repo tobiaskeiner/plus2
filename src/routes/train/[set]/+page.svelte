@@ -7,6 +7,7 @@
 	import Sparkline from '#lib/components/Sparkline.svelte';
 	import { recentVsPrev, runProgress, statusCounts } from '#lib/insights.ts';
 	import { api, fetchScramble } from '#lib/api.ts';
+	import { persist } from '#lib/sync.svelte.ts';
 	import { algsFor, casesFor, findCase, type AlgCase } from '#lib/cube/algs.ts';
 	import { SLOT_LABEL, SLOT_NAME, SLOTS, type Slot } from '#lib/cube/f2l.ts';
 	import { targetFor } from '#lib/settings.ts';
@@ -110,7 +111,8 @@
 		if (!same) recentIds = [c.id, ...recentIds.filter((id) => id !== c.id)].slice(0, 5);
 		loading = true;
 		try {
-			const r = await fetchScramble(set, c.id, { randomPll: settings.ollRandomPll, slots: set === 'f2l' ? settings.f2lSlots : undefined });
+			const opts = { randomPll: settings.ollRandomPll, slots: set === 'f2l' ? settings.f2lSlots : undefined };
+			const r = await persist('scramble', () => fetchScramble(set, c.id, opts));
 			if (seq === nextSeq) current = { c, scramble: r.scramble, slot: r.slot }; // a later next() wins
 		} finally {
 			if (seq === nextSeq) loading = false;
@@ -118,12 +120,9 @@
 	}
 
 	async function record(c: AlgCase, timeMs: number | null, grade: Grade | null): Promise<number> {
-		const res = await api.post<{ id: number; card: Card | null; stats: CaseStat | null }>(`/api/train/${set}`, {
-			caseId: c.id,
-			mode,
-			timeMs,
-			grade
-		});
+		const body = { caseId: c.id, mode, timeMs, grade };
+		const url = `/api/train/${set}`;
+		const res = await persist('result', () => api.post<{ id: number; card: Card | null; stats: CaseStat | null }>(url, body));
 		if (res.stats) stats = new Map(stats).set(c.id, res.stats);
 		return res.id;
 	}
@@ -189,7 +188,8 @@
 			lr.graded = patch.grade;
 		}
 		const id = await lr.attempt;
-		const res = await api.patch<{ stats: CaseStat | null }>(`/api/train/${set}`, { id, ...patch });
+		const url = `/api/train/${set}`;
+		const res = await persist('result', () => api.patch<{ stats: CaseStat | null }>(url, { id, ...patch }));
 		if (res.stats) stats = new Map(stats).set(lr.c.id, res.stats);
 	}
 

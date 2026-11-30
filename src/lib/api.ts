@@ -1,13 +1,23 @@
 import type { Settings } from './settings';
 import type { Slot } from './cube/f2l';
 
+/** The server answered with an error status (a network failure is a TypeError from fetch instead). */
+export class ApiError extends Error {
+	constructor(
+		message: string,
+		readonly status: number
+	) {
+		super(message);
+	}
+}
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 	const res = await fetch(url, {
 		method,
 		headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
 		body: body !== undefined ? JSON.stringify(body) : undefined
 	});
-	if (!res.ok) throw new Error(`${method} ${url} failed: ${res.status}`);
+	if (!res.ok) throw new ApiError(`${method} ${url} failed: ${res.status}`, res.status);
 	return res.json();
 }
 

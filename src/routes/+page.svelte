@@ -11,6 +11,7 @@
 	import SolveList from '#lib/components/SolveList.svelte';
 	import SolveDialog from '#lib/components/SolveDialog.svelte';
 	import { api, fetchScramble } from '#lib/api.ts';
+	import { persist } from '#lib/sync.svelte.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
 	import { sessionStats, type Penalty } from '#lib/stats.ts';
 	import type { PageProps } from './$types';
@@ -69,7 +70,7 @@
 	async function nextScramble() {
 		loadingScramble = true;
 		try {
-			const r = await fetchScramble();
+			const r = await persist('scramble', () => fetchScramble());
 			scramble = r.scramble;
 			cubeState = r.state;
 		} finally {
@@ -93,15 +94,18 @@
 		solves = [...solves, temp];
 		if (filming) reading = { id: temp.id, pending: true, error: '' };
 		nextScramble();
-		const saved = await api.post<Solve>(`/api/sessions/${activeId}/solves`, {
-			time_ms: r.timeMs,
-			penalty: r.penalty,
-			scramble: used
-		});
+		const sessionId = activeId;
+		const saved = await persist('solve', () =>
+			api.post<Solve>(`/api/sessions/${sessionId}/solves`, {
+				time_ms: r.timeMs,
+				penalty: r.penalty,
+				scramble: used
+			})
+		);
 		// a delete, +2, DNF or comment made while the solve was being saved still counts
 		if (removedUnsaved.delete(temp.id)) {
 			if (reading?.id === temp.id) reading = null;
-			await api.del(`/api/solves/${saved.id}`);
+			await persist('solve', () => api.del(`/api/solves/${saved.id}`));
 			return;
 		}
 		const local = solves.find((s) => s.id === temp.id);
@@ -110,7 +114,7 @@
 			solves = solves.map((s) => (s.id === temp.id ? current : s));
 			if (detail?.id === temp.id) detail = current;
 			if (local.penalty !== saved.penalty || local.comment !== saved.comment)
-				await api.patch(`/api/solves/${saved.id}`, { penalty: local.penalty, comment: local.comment });
+				await persist('solve', () => api.patch(`/api/solves/${saved.id}`, { penalty: local.penalty, comment: local.comment }));
 		}
 		if (!filming) return;
 		if (reading?.id === temp.id) reading = { ...reading, id: saved.id };
@@ -119,7 +123,7 @@
 			solves = solves.map((s) => (s.id === saved.id ? { ...s, analysis } : s));
 			if (detail?.id === saved.id) detail = { ...detail, analysis };
 			if (reading?.id === saved.id) reading = null;
-			if (!removedSaved.has(saved.id)) await api.patch(`/api/solves/${saved.id}`, { analysis });
+			if (!removedSaved.has(saved.id)) await persist('solve', () => api.patch(`/api/solves/${saved.id}`, { analysis }));
 		} catch (e) {
 			if (reading?.id === saved.id) reading = { id: saved.id, pending: false, error: e instanceof Error ? e.message : String(e) };
 		}
@@ -128,7 +132,7 @@
 	async function switchSession(id: number) {
 		activeId = id;
 		updateSettings({ activeSession: id });
-		const list = await api.get<Solve[]>(`/api/sessions/${id}/solves`);
+		const list = await persist('session', () => api.get<Solve[]>(`/api/sessions/${id}/solves`));
 		if (activeId === id) solves = list; // a later switch wins
 	}
 
@@ -136,7 +140,7 @@
 		const p = s.penalty === penalty ? 'none' : penalty;
 		solves = solves.map((x) => (x.id === s.id ? { ...x, penalty: p } : x));
 		if (detail?.id === s.id) detail = { ...detail, penalty: p };
-		if (s.id > 0) await api.patch(`/api/solves/${s.id}`, { penalty: p });
+		if (s.id > 0) await persist('solve', () => api.patch(`/api/solves/${s.id}`, { penalty: p }));
 	}
 
 	/** solves deleted before they were saved (temporary ids), and saved ones deleted while still being filmed */
@@ -150,12 +154,12 @@
 			return;
 		}
 		removedSaved.add(s.id);
-		await api.del(`/api/solves/${s.id}`);
+		await persist('solve', () => api.del(`/api/solves/${s.id}`));
 	}
 
 	async function saveComment(s: Solve, comment: string) {
 		solves = solves.map((x) => (x.id === s.id ? { ...x, comment } : x));
-		if (s.id > 0) await api.patch(`/api/solves/${s.id}`, { comment });
+		if (s.id > 0) await persist('note', () => api.patch(`/api/solves/${s.id}`, { comment }));
 	}
 
 	function openDetail(i: number) {

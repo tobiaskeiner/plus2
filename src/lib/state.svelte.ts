@@ -1,4 +1,5 @@
 import { api } from './api';
+import { persist } from './sync.svelte';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 
 /** App-wide settings, loaded by the root layout and saved on change. */
@@ -11,5 +12,6 @@ export function initSettings(s: Settings) {
 export function updateSettings(patch: Partial<Settings>) {
 	Object.assign(settings, patch);
 	if (saveTimer) clearTimeout(saveTimer);
-	saveTimer = setTimeout(() => api.saveSettings($state.snapshot(settings)).catch((e) => console.error('[plus2] settings not saved:', e)), 250);
+	// a retry sends the settings as they are then, so an older save never overwrites a newer one
+	saveTimer = setTimeout(() => persist('settings', () => api.saveSettings($state.snapshot(settings)), 'settings'), 250);
 }

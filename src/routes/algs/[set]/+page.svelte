@@ -7,6 +7,7 @@
 	import { formatTime } from '#lib/stats.ts';
 	import { status, type Card } from '#lib/srs.ts';
 	import { api } from '#lib/api.ts';
+	import { persist } from '#lib/sync.svelte.ts';
 	import { invalidateAll } from '$app/navigation';
 	import type { PageProps } from './$types';
 
@@ -44,7 +45,7 @@
 			confirmReset = true;
 			return;
 		}
-		await api.del(`/api/train/${set}`);
+		await persist('progress', () => api.del(`/api/train/${set}`));
 		confirmReset = false;
 		await invalidateAll();
 	}

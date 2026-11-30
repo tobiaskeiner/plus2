@@ -3,6 +3,7 @@
 	import Timer, { type TimerResult } from '#lib/components/Timer.svelte';
 	import CubeNet from '#lib/components/CubeNet.svelte';
 	import { api, fetchScramble } from '#lib/api.ts';
+	import { persist } from '#lib/sync.svelte.ts';
 	import { solveCross, CROSS_FACES, COLOR_OF, type CrossSolution } from '#lib/cube/cross.ts';
 	import { applyAlg, SOLVED, type Face } from '#lib/cube/cube.ts';
 	import { COLOR_SWATCH } from '#lib/colors.ts';
@@ -50,7 +51,7 @@
 	async function nextScramble() {
 		loading = true;
 		try {
-			const r = await fetchScramble();
+			const r = await persist('scramble', () => fetchScramble());
 			scramble = r.scramble;
 			cubeState = r.state;
 		} finally {
@@ -64,14 +65,11 @@
 		revealed = { scramble, state: cubeState, timeMs, results };
 		expanded = results[0].face;
 		const best = results[0];
-		const a = await api.post<Attempt>('/api/cross', {
-			face: settings.crossFace === 'all' ? 'all' : best.face,
-			scramble,
-			optimal: best.length,
-			time_ms: timeMs
-		});
-		attempts = [a, ...attempts].slice(0, 100);
+		const body = { face: settings.crossFace === 'all' ? 'all' : best.face, scramble, optimal: best.length, time_ms: timeMs };
+		// the next scramble loads at once; the timer waits for it, so no solve lands on this one again
 		nextScramble();
+		const a = await persist('cross', () => api.post<Attempt>('/api/cross', body));
+		attempts = [a, ...attempts].slice(0, 100);
 	}
 
 	function onstop(r: TimerResult) {
@@ -153,6 +151,7 @@
 				inspectionAlerts={settings.inspectionAlerts}
 				display={settings.timerDisplay}
 				shown={revealed?.timeMs ?? null}
+				enabled={!loading}
 				{onstop}
 			/>
 		</section>
