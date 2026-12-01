@@ -39,7 +39,9 @@ export function schedule(card: Card, grade: Grade, now = Date.now()): Card {
 			return c;
 		case 2:
 			c.ease = Math.max(1.3, c.ease - 0.15);
-			c.interval_min = c.reps === 0 ? 5 : early ? Math.max(5, Math.min(card.interval_min, base * 1.2)) : Math.max(5, base * 1.2);
+			// Hard on a known case reviewed early keeps it known: it can shrink the interval
+			// but not drop it back below a day, so practising ahead can't refill the learning pile.
+			c.interval_min = c.reps === 0 ? 5 : early ? Math.max(DAY_MIN, Math.min(card.interval_min, base * 1.2)) : Math.max(5, base * 1.2);
 			break;
 		case 3:
 			c.interval_min = c.reps === 0 ? 10 : c.reps === 1 ? DAY_MIN : Math.max(early ? card.interval_min : 0, base * c.ease);
@@ -72,6 +74,9 @@ export function status(c: Card | undefined): CardStatus {
 	return c.interval_min < DAY_MIN ? 'learning' : 'review';
 }
 
+/** A case missed this many times is a leech: it keeps being practised but no longer blocks new cases. */
+export const LEECH_LAPSES = 8;
+
 /** How much a case has been struggled with: lapses plus ease lost to Hard/Again grades. */
 export function struggle(c: Card): number {
 	return Math.min(c.lapses, 8) + 4 * Math.max(0, 2.5 - c.ease);
@@ -90,7 +95,8 @@ export function aheadWeight(c: Card, now: number): number {
 /**
  * Pick the next case:
  *  1. due cards first (earliest due),
- *  2. a random new card (not in list order, so the easy ones don't all come first), but only while fewer than `maxLearning` cases are still being learned,
+ *  2. a random new card (not in list order, so the easy ones don't all come first), but only while fewer than `maxLearning` cases are still being learned
+ *     (leeches, see `LEECH_LAPSES`, don't count, so a few stubborn cases can't hold back new ones forever),
  *  3. otherwise practise ahead: a weighted random pick over all seen cases, favouring
  *     ones you struggled with (see `aheadWeight`), then any new card.
  * A case shown in the last `gap` picks (up to 3, fewer for tiny pools) is skipped, so
@@ -112,8 +118,11 @@ export function pickNext(
 	const seen = pool.filter((id) => (cards.get(id)?.seen ?? 0) > 0);
 	const due = seen.filter((id) => cards.get(id)!.due <= now).sort(bySoonest);
 	if (due.length) return { id: due[0], reason: 'due' };
-	// count learning cases over the whole pool (including the recent ones)
-	const learningCount = caseIds.filter((id) => status(cards.get(id)) === 'learning').length;
+	// count learning cases over the whole pool (including the recent ones), leaving out leeches
+	const learningCount = caseIds.filter((id) => {
+		const c = cards.get(id);
+		return status(c) === 'learning' && c!.lapses < LEECH_LAPSES;
+	}).length;
 	const fresh = pool.filter((id) => (cards.get(id)?.seen ?? 0) === 0);
 	const randomFresh = () => fresh[Math.floor(rng() * fresh.length)];
 	if (fresh.length && learningCount < maxLearning) return { id: randomFresh(), reason: 'new' };
