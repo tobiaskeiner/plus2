@@ -455,12 +455,14 @@
 							{#each pool as c (c.id)}
 								{@const st = status(cards.get(c.id))}
 								{@const rec = stats.get(c.id)?.recent}
+								{@const isLast = lastResult?.c.id === c.id}
 								<li
 									data-tone={st}
-									class:now={current?.c.id === c.id}
-									title="{c.name} · {statusLabel[st]}{rec ? ` · ${formatTime(rec)}` : ''}"
+									class:last={isLast}
+									class:moved={isLast && !!lastResult?.prevCard && status(lastResult.prevCard) !== st}
+									title="{c.name} · {statusLabel[st]}{rec ? ` · ${formatTime(rec)}` : ''}{isLast ? ' · just solved' : ''}"
 								>
-									<span class="sr-only">{c.name}: {statusLabel[st]}</span>
+									<span class="sr-only">{c.name}: {statusLabel[st]}{isLast ? ', just solved' : ''}</span>
 								</li>
 							{/each}
 						</ul>
@@ -686,9 +688,29 @@
 	.case-map li[data-tone='review'] {
 		background: var(--p-ready);
 	}
-	.case-map li.now {
+	/* the case just solved, so its new status can be read off right after grading */
+	.case-map li.last {
 		outline: 2px solid var(--action);
 		outline-offset: 1px;
+	}
+	/* its status changed with this grade: one short pop as the colour moves */
+	.case-map li.moved {
+		position: relative;
+		z-index: 1;
+		animation: case-moved 420ms var(--ease);
+	}
+	@keyframes case-moved {
+		40% {
+			transform: scale(1.35);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.case-map li {
+			transition: none;
+		}
+		.case-map li.moved {
+			animation: none;
+		}
 	}
 	.run {
 		display: grid;

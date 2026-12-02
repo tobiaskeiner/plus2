@@ -65,6 +65,18 @@ test.describe('learn mode', () => {
 		await expect.poll(async () => (await trainOf(request, 'oll')).cards.length).toBe(1);
 	});
 
+	test('the case map outlines the case just solved, not the next one', async ({ page }) => {
+		await open(page, '/train/oll?mode=learn');
+		const map = page.getByRole('list', { name: 'Cases by status' });
+		await caseReady(page);
+		await expect(map.locator('li.last')).toHaveCount(0);
+		await spaceSolve(page);
+		const solved = (await page.locator('.result h3').textContent())!.trim();
+		await caseReady(page);
+		await expect(map.locator('li.last')).toHaveCount(1);
+		await expect(map.locator('li.last')).toHaveAttribute('title', new RegExp(`^${RegExp.escape(solved)} · .* · just solved$`));
+	});
+
 	test('without auto-grading the user picks the grade', async ({ page, request }) => {
 		await request.put('/api/settings', { data: { autoGrade: false } });
 		await open(page, '/train/pll?mode=learn');
