@@ -14,7 +14,8 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test": "vitest run",
-		"test:e2e": "vite build && playwright test"
+		"test:e2e": "vite build && playwright test",
+		"scrambles": "tsx scripts/gen-scrambles.ts"
 	},
 	"devDependencies": {
 		"@playwright/test": "1.65.1",
@@ -24,6 +25,7 @@
 		"@types/node": "26.6.10",
 		"svelte": "5.59.2",
 		"svelte-check": "4.7.8",
+		"tsx": "4.23.15",
 		"typescript": "6.0.3",
 		"vite": "8.3.8",
 		"vitest": "5.1.2"

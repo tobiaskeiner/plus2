@@ -86,15 +86,17 @@ test.describe('server unreachable', () => {
 		});
 	}
 
-	test('the trainer gets case scrambles from the browser when the server is away', async ({ page }) => {
+	test('the trainer needs no server for case scrambles', async ({ page }) => {
 		await open(page, '/train/pll');
 		await expect(page.getByRole('button', { name: /Skip/ })).toBeEnabled();
 		const broken = await breakRoute(page, '**/api/scramble**', 'abort');
 		const scramble = page.locator('.case-card .scramble');
-		const before = await scramble.textContent();
-		await page.keyboard.press('n');
-		await expect(scramble).not.toHaveText(before!, { timeout: 20_000 });
-		expect(broken.hits.length).toBeGreaterThan(0);
+		for (let i = 0; i < 3; i++) {
+			const before = await scramble.textContent();
+			await page.keyboard.press('n');
+			await expect(scramble).not.toHaveText(before!);
+		}
+		expect(broken.hits).toEqual([]);
 		await expect(notice(page)).toBeHidden();
 	});
 

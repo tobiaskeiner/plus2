@@ -1,18 +1,14 @@
-import type { AlgSet } from './cube/algs';
-import type { CaseScrambleOptions } from './cube/scramble';
 import type { ScrambleResult } from './api';
 
 /**
- * Scrambles made in this browser, for when the server can't be reached: the same
+ * 3x3 scrambles made in this browser, for when the server can't be reached: the same
  * random-state generator the server uses, run in a worker (src/lib/scramble.worker.ts).
  * The worker starts on the first call and stays for the page's lifetime.
  */
 
 export interface LocalRequest {
 	id: number;
-	type: '333' | AlgSet | 'warm';
-	caseId?: string;
-	opts?: CaseScrambleOptions;
+	type: '333' | 'warm';
 }
 export type LocalResponse = { id: number; result: ScrambleResult } | { id: number; error: string };
 
@@ -44,11 +40,11 @@ export function warmLocalScrambles() {
 	get().postMessage({ id: 0, type: 'warm' } satisfies LocalRequest);
 }
 
-export function localScramble(type: '333' | AlgSet, caseId?: string, opts?: CaseScrambleOptions): Promise<ScrambleResult> {
+export function localScramble(): Promise<ScrambleResult> {
 	if (typeof Worker === 'undefined') return Promise.reject(new Error('no workers here'));
 	const id = ++seq;
 	return new Promise((resolve, reject) => {
 		waiting.set(id, { resolve, reject });
-		get().postMessage({ id, type, caseId, opts } satisfies LocalRequest);
+		get().postMessage({ id, type: '333' } satisfies LocalRequest);
 	});
 }

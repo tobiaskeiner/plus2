@@ -82,6 +82,27 @@ export async function holdRoute(page: Page, url: string | RegExp) {
 }
 
 /**
+ * Hold the trainers' case scramble pools (src/lib/cube/pools.ts) until released. They are
+ * script chunks with hashed names, so they are told apart by their content: nothing but
+ * lists of scrambles. Routed on the context, which also sees what the service worker fetches.
+ */
+export async function holdScramblePool(page: Page) {
+	let release!: () => void;
+	const held = new Promise<void>((r) => (release = r));
+	await page.context().route('**/_app/immutable/chunks/*.js', async (route: Route) => {
+		// the test may be over before a request settles: drop it quietly then
+		try {
+			const res = await route.fetch();
+			const body = await res.text();
+			// data only (the alg lists import helpers) with long runs of face turns
+			if (!/\bimport\b/.test(body) && /[URFDLB][2']?( [URFDLB][2']?){6,}/.test(body)) await held;
+			await route.fulfill({ response: res, body });
+		} catch {}
+	});
+	return { release };
+}
+
+/**
  * `page` starts on a clean database, and fails the test on any uncaught exception in the
  * page: the failure tests must show an error to the user, not crash.
  */

@@ -11,8 +11,9 @@
  * - Pages and their data are fetched from the server first, and the last copy is kept for
  *   when it can't be reached. The main pages are fetched once on install, so they open
  *   offline before you have visited them.
- * - /api is never cached: writes wait in the browser (src/lib/sync.svelte.ts) and
- *   scrambles are made locally (src/lib/local-scramble.ts) when the server is away.
+ * - /api is never cached: writes wait in the browser (src/lib/sync.svelte.ts) and 3x3
+ *   scrambles are made locally (src/lib/local-scramble.ts) when the server is away. The
+ *   trainers' case scrambles are build files (src/lib/cube/pools.ts), cached like the rest.
  */
 import { immutable, assets } from '$app/manifest';
 import { version } from '$app/env';

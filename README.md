@@ -26,7 +26,7 @@ plus2 is a solve timer with sessions and statistics, plus trainers for F2L, OLL,
 
 - **Timer** – random-state 3x3 scrambles (Kociemba two-phase) with a cube preview, hold-to-start on keyboard and touch, and optional WCA inspection with +2 / DNF and spoken warnings at 8 and 12 seconds.
 - **Statistics** – single, mo3, ao5, ao12, ao50 and ao100 (current and best), session mean, WCA-style trimming, +2 / DNF / notes per solve and a chart of singles, ao5 and ao12.
-- **OLL / PLL trainer** – all 57 OLL and 21 PLL cases with alternative algorithms. Case scrambles are random-state with random AUF, so they never give the algorithm away.
+- **OLL / PLL trainer** – all 57 OLL and 21 PLL cases with alternative algorithms. Case scrambles are random-state with random AUF, so they never give the algorithm away. They are precomputed with a long search, so they are short and the next case shows up instantly.
   - *Random* – a random case every time.
   - *Learn* – SM-2 style spaced repetition, graded by hand (<kbd>1</kbd>–<kbd>4</kbd>) or from your time against a target.
   - *Selected* – practice only the cases you picked.
@@ -35,7 +35,7 @@ plus2 is a solve timer with sessions and statistics, plus trainers for F2L, OLL,
 - **Case diagrams** generated from the algorithms themselves, including PLL arrows derived from the permutation and F2L pairs drawn from the slot's side.
 - **Progress page** with times and learning progress per case.
 - **Camera splits** (optional, per browser) – a webcam films each solve and [cubevision](https://github.com/10FX/cubevision) ([AMD fork](https://github.com/tobiaskeiner/cubevision)) reads the moves, giving cross, F2L, OLL and PLL times, moves, TPS and pauses. See [Camera splits](#camera-splits).
-- **Works offline** – install it as an app from the browser (Add to Home Screen). With no connection it still opens, times and scrambles (made in the browser by the same generator), and keeps every solve, training result and setting in the browser until the server has it, even across reloads. Offline install needs HTTPS (or `localhost`), which a Cloudflare tunnel or reverse proxy gives you.
+- **Works offline** – install it as an app from the browser (Add to Home Screen). With no connection it still opens, times and scrambles (3x3 scrambles made in the browser by the same generator, trainer scrambles from the app's own files), and keeps every solve, training result and setting in the browser until the server has it, even across reloads. Offline install needs HTTPS (or `localhost`), which a Cloudflare tunnel or reverse proxy gives you.
 - Light and dark themes, works on phones and tablets.
 
 ## Quick start
