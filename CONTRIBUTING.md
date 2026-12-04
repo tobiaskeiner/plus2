@@ -50,11 +50,12 @@ The `page` fixture also fails a test on any uncaught exception in the page, so a
 - **Svelte 5 with runes.** Runes mode is forced for the whole project; use `$state`, `$derived`, `$props` and friends, not the legacy syntax. Shared reactive state lives in `*.svelte.ts` files in `src/lib`.
 - **TypeScript, strict.** No `any` escapes to quiet `svelte-check`.
 - **Where things go:**
-  - `src/lib/cube/`: the 54-facelet cube model, algorithms, cases and the cross solver
+  - `src/lib/cube/`: the 54-facelet cube model, algorithms, cases, the cross solver and the case scramble pools
   - `src/lib/server/`: SQLite (`node:sqlite`), scrambles, backups. Server-only code stays here.
   - `src/lib/components/`: Svelte components
   - `src/routes/`: pages, plus the JSON API under `src/routes/api/`
 - **Tests sit next to the code** as `*.test.ts`. New logic in `src/lib` (stats, SRS, backup format, cube code) needs tests. Algorithms are checked by the simulator: a main algorithm must keep F2L intact and solve its step, and every alternative must solve the same case. If you add or change an algorithm, the existing suite has to stay green.
+- **Case scrambles are precomputed.** The trainers pick scrambles from `src/lib/cube/pools/*.json`, made by `pnpm scrambles` (`scripts/gen-scrambles.ts`). If you add a case, or a slot to an F2L case, run `pnpm scrambles --missing` to fill in just the new entries; `pools.test.ts` fails until you do. A full rebuild takes over an hour.
 - **Imports** can use the `#lib/*` alias for `src/lib/*`.
 
 ### Dependencies

@@ -6,7 +6,7 @@
 	import MasteryBar from '#lib/components/MasteryBar.svelte';
 	import Sparkline from '#lib/components/Sparkline.svelte';
 	import { recentVsPrev, runProgress, statusCounts } from '#lib/insights.ts';
-	import { fetchScramble } from '#lib/api.ts';
+	import { caseScramble } from '#lib/cube/pools.ts';
 	import { persist, send } from '#lib/sync.svelte.ts';
 	import { algsFor, casesFor, findCase, type AlgCase } from '#lib/cube/algs.ts';
 	import { SLOT_LABEL, SLOT_NAME, SLOTS, type Slot } from '#lib/cube/f2l.ts';
@@ -117,7 +117,7 @@
 		loading = true;
 		try {
 			const opts = { randomPll: settings.ollRandomPll, slots: set === 'f2l' ? settings.f2lSlots : undefined };
-			const r = await persist('scramble', () => fetchScramble(set, c.id, opts));
+			const r = await persist('scramble', () => caseScramble(set, c.id, opts));
 			if (seq === nextSeq) current = { c, scramble: r.scramble, slot: r.slot }; // a later next() wins
 		} finally {
 			if (seq === nextSeq) loading = false;

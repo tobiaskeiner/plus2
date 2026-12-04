@@ -5,3 +5,7 @@ minimumReleaseAge: 4320
 
 # `pnpm add` writes exact versions, keeping package.json pinned.
 savePrefix: ''
+
+# esbuild (via tsx, for scripts/) only checks its binary on install; tsx runs without it.
+allowBuilds:
+  esbuild: false

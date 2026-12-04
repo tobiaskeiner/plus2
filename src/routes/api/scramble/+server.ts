@@ -1,21 +1,19 @@
 import { json, error } from '@sveltejs/kit';
-import { randomScramble, caseScramble } from '#lib/cube/scramble.ts';
-import { isAlgSet } from '#lib/cube/algs.ts';
+import { randomScramble } from '#lib/cube/scramble.ts';
+import { caseScramble } from '#lib/cube/pools.ts';
+import { findCase, isAlgSet } from '#lib/cube/algs.ts';
 import { isSlot } from '#lib/cube/f2l.ts';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = ({ url }) => {
+export const GET: RequestHandler = async ({ url }) => {
 	const type = url.searchParams.get('type') ?? '333';
 	if (type === '333') return json(randomScramble());
 	if (isAlgSet(type)) {
 		const id = url.searchParams.get('case');
 		if (!id) error(400, 'case required');
+		if (!findCase(type, id)) error(404, 'unknown case');
 		const slots = (url.searchParams.get('slots') ?? '').split(',').filter(isSlot);
-		try {
-			return json(caseScramble(type, id, { randomPll: url.searchParams.get('pll') === '1', slots }));
-		} catch {
-			error(404, 'unknown case');
-		}
+		return json(await caseScramble(type, id, { randomPll: url.searchParams.get('pll') === '1', slots }));
 	}
 	error(400, 'unknown type');
 };

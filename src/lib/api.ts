@@ -1,5 +1,4 @@
 import type { Slot } from './cube/f2l';
-import type { AlgSet } from './cube/algs';
 
 /** The server answered with an error status (a network failure is a TypeError from fetch instead). */
 export class ApiError extends Error {
@@ -41,14 +40,12 @@ export interface ScrambleResult {
 const SCRAMBLE_WAIT_MS = 4000;
 
 /**
- * A scramble from the server, or, when it can't be reached or doesn't answer in time, one
- * made in this browser (src/lib/local-scramble.ts), so you can keep solving offline.
- * A refusal (unknown case) is passed on.
+ * A random-state 3x3 scramble from the server, or, when it can't be reached or doesn't answer
+ * in time, one made in this browser (src/lib/local-scramble.ts), so you can keep solving
+ * offline. Trainer case scrambles don't come from here: see src/lib/cube/pools.ts.
  */
-export async function fetchScramble(type: '333' | AlgSet = '333', caseId?: string, opts: { randomPll?: boolean; slots?: Slot[] } = {}) {
-	const url = `/api/scramble?type=${type}${caseId ? `&case=${encodeURIComponent(caseId)}` : ''}${opts.randomPll ? '&pll=1' : ''}${
-		opts.slots?.length ? `&slots=${opts.slots.join(',')}` : ''
-	}`;
+export async function fetchScramble() {
+	const url = '/api/scramble';
 	try {
 		const res = await fetch(url, { signal: AbortSignal.timeout(SCRAMBLE_WAIT_MS) });
 		if (res.ok) return (await res.json()) as ScrambleResult;
@@ -57,7 +54,7 @@ export async function fetchScramble(type: '333' | AlgSet = '333', caseId?: strin
 		if (e instanceof ApiError) throw e;
 	}
 	const { localScramble } = await import('./local-scramble');
-	return localScramble(type, caseId, opts);
+	return localScramble();
 }
 
 // offline: get the browser's scramble maker ready before it's needed
