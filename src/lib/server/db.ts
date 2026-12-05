@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanSettings, DEFAULT_SETTINGS, type Settings } from '#lib/settings.ts';
 import type { Card } from '#lib/srs.ts';
-import type { Penalty } from '#lib/stats.ts';
+import { sessionBests, type Best, type Penalty, type RecordKey } from '#lib/stats.ts';
 import { parseAnalysis, type SolveAnalysis } from '#lib/analysis.ts';
 
 export const dataDir = process.env.DATA_DIR ?? './data';
@@ -343,4 +343,42 @@ export function findCrossAttempt(createdAt: number, scramble: string): CrossAtte
 }
 export function listCrossAttempts(limit = 50): CrossAttempt[] {
 	return db.prepare(`SELECT * FROM cross_attempts ORDER BY id DESC LIMIT ?`).all(limit) as unknown as CrossAttempt[];
+}
+
+// ---------- activity ----------
+export interface SolveTime {
+	session_id: number;
+	time_ms: number;
+	penalty: Penalty;
+	created_at: number;
+}
+/** Every solve, without scramble, notes or analysis, oldest first in each session. */
+export function listSolveTimes(): SolveTime[] {
+	return db
+		.prepare(`SELECT session_id, time_ms, penalty, created_at FROM solves ORDER BY session_id, created_at ASC, id ASC`)
+		.all() as unknown as SolveTime[];
+}
+/** The best single and averages of each session (see sessionBests). */
+export function bestsBySession(solves = listSolveTimes()): Map<number, Partial<Record<RecordKey, Best>>> {
+	const by = new Map<number, SolveTime[]>();
+	for (const s of solves) {
+		const l = by.get(s.session_id);
+		if (l) l.push(s);
+		else by.set(s.session_id, [s]);
+	}
+	return new Map([...by].map(([id, l]) => [id, sessionBests(l)]));
+}
+/** When each case attempt and cross was done, and the time it took. */
+export function listActivity() {
+	return {
+		attempts: db.prepare(`SELECT set_name, created_at, time_ms FROM attempts ORDER BY created_at`).all() as unknown as {
+			set_name: string;
+			created_at: number;
+			time_ms: number | null;
+		}[],
+		cross: db.prepare(`SELECT created_at, time_ms FROM cross_attempts ORDER BY created_at`).all() as unknown as {
+			created_at: number;
+			time_ms: number | null;
+		}[]
+	};
 }

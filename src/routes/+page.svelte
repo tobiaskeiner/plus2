@@ -10,10 +10,11 @@
 	import StatsTable from '#lib/components/StatsTable.svelte';
 	import SolveList from '#lib/components/SolveList.svelte';
 	import SolveDialog from '#lib/components/SolveDialog.svelte';
+	import RecordToast from '#lib/components/RecordToast.svelte';
 	import { api, fetchScramble } from '#lib/api.ts';
 	import { persist, send, sent, amendWaiting, dropWaiting, waitingWrites } from '#lib/sync.svelte.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
-	import { sessionStats, type Penalty } from '#lib/stats.ts';
+	import { sessionStats, sessionBests, newBests, RECORD_KEYS, type Penalty, type RecordKey } from '#lib/stats.ts';
 	import type { PageProps } from './$types';
 
 	interface Solve {
@@ -44,6 +45,32 @@
 	const stats = $derived(sessionStats(solves));
 	const last = $derived(solves.length ? solves[solves.length - 1] : null);
 
+	// ---------- records ----------
+	/** each session's records as the server had them; the active one's are read from `solves` */
+	let bests = $state<Record<number, Partial<Record<RecordKey, number>>>>(init.bests);
+	/** the best of every session but the active one */
+	const elsewhere = $derived.by(() => {
+		const out: Partial<Record<RecordKey, number>> = {};
+		for (const [id, b] of Object.entries(bests)) {
+			if (Number(id) === activeId) continue;
+			for (const k of RECORD_KEYS) {
+				const v = b[k];
+				if (v !== undefined && (out[k] === undefined || v < out[k])) out[k] = v;
+			}
+		}
+		return out;
+	});
+	/** the solve whose records are shown (by when it was done: its id changes once saved) */
+	let celebrating = $state<number | null>(null);
+	let celebrateTimer: ReturnType<typeof setTimeout> | undefined;
+	// worked out again from the solves, so a +2, DNF or delete takes a record back at once
+	const records = $derived(last && celebrating === last.created_at ? newBests(solves.slice(0, -1), solves, elsewhere) : []);
+	function celebrate(at: number | null) {
+		clearTimeout(celebrateTimer);
+		celebrating = at;
+		if (at !== null) celebrateTimer = setTimeout(() => (celebrating = null), 9000);
+	}
+
 	// ---------- camera ----------
 	/** The filmed solve being read, or why it could not be */
 	let reading = $state<{ id: number; pending: boolean; error: string } | null>(null);
@@ -58,6 +85,7 @@
 	});
 
 	function onphase(p: TimerPhase) {
+		if (p !== 'idle' && p !== 'stopped') celebrate(null);
 		if (p === 'running') startSolve();
 		else if (p === 'idle') cancelSolve();
 	}
@@ -167,6 +195,7 @@
 			analysis: null
 		};
 		solves = [...solves, temp];
+		celebrate(created_at);
 		if (filming) reading = { id: temp.id, pending: true, error: '' };
 		nextScramble();
 		const body = { time_ms: r.timeMs, penalty: r.penalty, scramble: used, created_at };
@@ -188,6 +217,9 @@
 	}
 
 	async function switchSession(id: number) {
+		// keep the session being left in the records, as it is now
+		bests[activeId] = Object.fromEntries(Object.entries(sessionBests(solves)).map(([k, v]) => [k, v.value]));
+		celebrate(null);
 		activeId = id;
 		updateSettings({ activeSession: id });
 		const list = await persist('session', () => api.get<Solve[]>(solvesUrl(id)));
@@ -257,7 +289,8 @@
 			</div>
 		</div>
 
-		<div class="timer-zone" data-enter="2">
+		<div class="timer-zone" data-enter="2" data-record={records.length ? (records.some((r) => r.scope === 'all') ? 'all' : 'session') : undefined}>
+			<div class="fade-when-timing"><RecordToast hits={records} /></div>
 			<Timer
 				holdMs={settings.holdMs}
 				inspection={settings.inspection}
@@ -396,11 +429,16 @@
 		margin-top: var(--s-5);
 	}
 	.timer-zone {
+		position: relative;
 		flex: 1;
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
 		min-height: 360px;
+	}
+	.timer-zone[data-record='all'] :global(.pad[data-phase='stopped'] .digits),
+	.timer-zone[data-record='all'] :global(.pad[data-phase='idle'] .digits) {
+		color: var(--action);
 	}
 	.last-actions {
 		display: flex;

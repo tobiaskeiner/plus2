@@ -24,7 +24,7 @@ const ASSETS = `assets-${version}`;
 const PAGES = `pages-${version}`;
 /** The build's files and the static folder, as absolute paths (plus2 runs at the root). */
 const OWN = new Set([...immutable, ...assets].map(({ path }) => '/' + String(path).replace(/^\/+/, '')));
-const START_PAGES = ['/', '/cross', '/train/f2l', '/train/oll', '/train/pll'];
+const START_PAGES = ['/', '/cross', '/train/f2l', '/train/oll', '/train/pll', '/activity'];
 /** A page that takes longer than this comes from the cache, if there is a copy. */
 const PAGE_WAIT_MS = 5000;
 

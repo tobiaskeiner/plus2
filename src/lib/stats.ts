@@ -93,3 +93,74 @@ export function formatSolve(s: SolveLike): string {
 	const t = formatTime(effective(s));
 	return s.penalty === '+2' ? `${t}+` : t;
 }
+
+/** The records plus2 celebrates and lists: the best single and the best of each longer average. */
+export const RECORD_KEYS = ['single', 'ao5', 'ao12', 'ao50', 'ao100'] as const;
+export type RecordKey = (typeof RECORD_KEYS)[number];
+export const RECORD_LABEL: Record<RecordKey, string> = { single: 'Single', ao5: 'ao5', ao12: 'ao12', ao50: 'ao50', ao100: 'ao100' };
+const WINDOW: Record<RecordKey, number> = { single: 1, ao5: 5, ao12: 12, ao50: 50, ao100: 100 };
+
+export interface Best {
+	value: number;
+	/** when it was set: the time of the solve that completed it */
+	at: number;
+}
+
+/**
+ * The best single and averages of one session, with when each was set. Solves oldest first.
+ * Averages never span sessions, as in csTimer and at competitions. DNF results are not records.
+ */
+export function sessionBests(solves: (SolveLike & { created_at: number })[]): Partial<Record<RecordKey, Best>> {
+	const times = solves.map(effective);
+	const out: Partial<Record<RecordKey, Best>> = {};
+	for (const key of RECORD_KEYS) {
+		const n = WINDOW[key];
+		const values = n === 1 ? times : rolling(times, n);
+		let best: Best | undefined;
+		values.forEach((v, i) => {
+			if (v === null || v === DNF) return;
+			if (!best || v < best.value) best = { value: v, at: solves[i].created_at };
+		});
+		if (best) out[key] = best;
+	}
+	return out;
+}
+
+export interface NewBest {
+	key: RecordKey;
+	label: string;
+	value: number;
+	/** the record it beat */
+	prev: number;
+	/** 'all': best in every session; 'session': best in this one */
+	scope: 'all' | 'session';
+}
+
+/** Faster by at least the hundredth the times are shown in: 9.871 against 9.874 is a tie. */
+const faster = (a: number, b: number) => Math.round(a / 10) < Math.round(b / 10);
+
+/** A session needs this many solves before beating its own best is worth a mention. */
+export const SESSION_BEST_FROM = 12;
+
+/**
+ * The records the newest solve set: compares the session without it (`before`) with the session
+ * with it (`after`), and `elsewhere`, the bests of every other session. A first single or a first
+ * ao5 is no record: there has to be one to beat.
+ */
+export function newBests(before: SolveLike[], after: SolveLike[], elsewhere: Partial<Record<RecordKey, number>>): NewBest[] {
+	const was = sessionStats(before).lines;
+	const now = sessionStats(after).lines;
+	const out: NewBest[] = [];
+	for (const key of RECORD_KEYS) {
+		const b = now.find((l) => l.key === key);
+		if (!b || b.best === null || b.best === DNF || b.current !== b.best) continue;
+		const inSession = was.find((l) => l.key === key)?.best ?? null;
+		const prevSession = inSession === null || inSession === DNF ? null : inSession;
+		const other = elsewhere[key] ?? null;
+		const prevAll = prevSession === null ? other : other === null ? prevSession : Math.min(prevSession, other);
+		if (prevAll !== null && faster(b.best, prevAll)) out.push({ key, label: RECORD_LABEL[key], value: b.best, prev: prevAll, scope: 'all' });
+		else if (prevSession !== null && faster(b.best, prevSession) && before.length >= SESSION_BEST_FROM)
+			out.push({ key, label: RECORD_LABEL[key], value: b.best, prev: prevSession, scope: 'session' });
+	}
+	return out;
+}

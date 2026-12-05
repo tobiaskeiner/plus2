@@ -20,7 +20,8 @@
 		{ href: '/train/f2l', label: 'F2L', match: (p: string) => p.startsWith('/train/f2l') || p.startsWith('/algs/f2l') },
 		{ href: '/train/oll', label: 'OLL', match: (p: string) => p.startsWith('/train/oll') || p.startsWith('/algs/oll') },
 		{ href: '/train/pll', label: 'PLL', match: (p: string) => p.startsWith('/train/pll') || p.startsWith('/algs/pll') },
-		{ href: '/stats', label: 'Stats', match: (p: string) => p.startsWith('/stats') }
+		{ href: '/stats', label: 'Stats', match: (p: string) => p.startsWith('/stats') },
+		{ href: '/activity', label: 'Activity', match: (p: string) => p.startsWith('/activity') }
 	];
 
 	const dark = $derived(settings.theme === 'dark' || (settings.theme === 'system' && systemDark));

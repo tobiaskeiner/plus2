@@ -34,6 +34,8 @@ plus2 is a solve timer with sessions and statistics, plus trainers for F2L, OLL,
 - **Cross trainer** – fixed colour or colour neutral; shows every optimal cross solution (at most 8 moves) after the solve.
 - **Case diagrams** generated from the algorithms themselves, including PLL arrows derived from the permutation and F2L pairs drawn from the slot's side.
 - **Progress page** with times and learning progress per case.
+- **Personal bests** – a solve that beats every session's best single, ao5, ao12, ao50 or ao100 says so right away (and a long session's own bests too); a +2 or DNF takes it back.
+- **Activity page** – a year of practice day by day, the current and longest streak, the last twelve weeks of solves, training and crosses, every personal record with its date, and milestones to work towards (solve counts, streaks, sub-X singles and averages, cases known).
 - **Camera splits** (optional, per browser) – a webcam films each solve and [cubevision](https://github.com/10FX/cubevision) ([AMD fork](https://github.com/tobiaskeiner/cubevision)) reads the moves, giving cross, F2L, OLL and PLL times, moves, TPS and pauses. See [Camera splits](#camera-splits).
 - **Works offline** – install it as an app from the browser (Add to Home Screen). With no connection it still opens, times and scrambles (3x3 scrambles made in the browser by the same generator, trainer scrambles from the app's own files), and keeps every solve, training result and setting in the browser until the server has it, even across reloads. Offline install needs HTTPS (or `localhost`), which a Cloudflare tunnel or reverse proxy gives you.
 - Light and dark themes, works on phones and tablets.

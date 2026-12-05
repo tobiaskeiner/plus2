@@ -589,7 +589,8 @@ html[data-timing='true'] .fade-when-timing {
 	}
 }
 [data-enter] {
-	animation: enter 480ms var(--ease-enter) both;
+	/* backwards: nothing stays applied after it ends, so a transform never traps a fixed child */
+	animation: enter 480ms var(--ease-enter) backwards;
 }
 [data-enter='2'] {
 	animation-delay: 60ms;

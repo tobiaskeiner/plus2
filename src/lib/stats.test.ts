@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { averageOf, DNF, sessionStats, formatTime } from './stats';
+import { averageOf, DNF, sessionStats, formatTime, sessionBests, newBests, type Penalty } from './stats';
 import { schedule, newCard, pickNext, suggestGrade, type Card } from './srs';
 
 describe('averages', () => {
@@ -102,5 +102,48 @@ describe('srs', () => {
 		expect(suggestGrade(1000, 3000, false)).toBe(4);
 		expect(suggestGrade(1000, 3000, true)).toBe(2);
 		expect(suggestGrade(9000, 3000, false)).toBe(1);
+	});
+});
+
+describe('records', () => {
+	const solves = (times: number[], penalty: Penalty = 'none') => times.map((t, i) => ({ time_ms: t, penalty, created_at: i + 1 }));
+	it('session bests with when they were set', () => {
+		const b = sessionBests(solves([12, 10, 11, 13, 9, 14, 15]));
+		expect(b.single).toEqual({ value: 9, at: 5 });
+		expect(b.ao5).toEqual({ value: 11, at: 5 });
+		expect(b.ao12).toBeUndefined();
+	});
+	it('a DNF is no record', () => expect(sessionBests([{ time_ms: 5, penalty: 'dnf', created_at: 1 }]).single).toBeUndefined());
+
+	const list = (times: number[]) => times.map((t) => ({ time_ms: t * 1000, penalty: 'none' as Penalty }));
+	it('a new all-time single beats every session', () => {
+		const before = list([12, 11, 13]);
+		const hits = newBests(before, [...before, { time_ms: 9000, penalty: 'none' }], { single: 10000 });
+		expect(hits).toEqual([{ key: 'single', label: 'Single', value: 9000, prev: 10000, scope: 'all' }]);
+	});
+	it('beating only the session best needs a long enough session', () => {
+		const short = list([12, 11, 13]);
+		expect(newBests(short, [...short, { time_ms: 10500, penalty: 'none' }], { single: 8000 })).toEqual([]);
+		const long = list(Array(12).fill(12).map((t, i) => t + i));
+		const hits = newBests(long, [...long, { time_ms: 10000, penalty: 'none' }], { single: 8000 });
+		expect(hits.map((h) => [h.key, h.scope, h.prev])).toEqual([['single', 'session', 12000]]);
+	});
+	it('the very first single is no record', () => expect(newBests([], list([10]), {})).toEqual([]));
+	it('a first ao5 counts once another session has one', () => {
+		const before = list([10, 10, 10, 10]);
+		const hits = newBests(before, [...before, { time_ms: 10000, penalty: 'none' }], { ao5: 11000 });
+		expect(hits.map((h) => h.key)).toEqual(['ao5']);
+	});
+	it('a DNF sets nothing', () => {
+		const before = list([10, 11, 12]);
+		expect(newBests(before, [...before, { time_ms: 5000, penalty: 'dnf' }], { single: 20000 })).toEqual([]);
+	});
+});
+
+describe('records are shown in hundredths', () => {
+	it('a few milliseconds faster is a tie', () => {
+		const before = [10_004, 11_000, 12_000].map((t) => ({ time_ms: t, penalty: 'none' as Penalty }));
+		expect(newBests(before, [...before, { time_ms: 10_001, penalty: 'none' }], {})).toEqual([]);
+		expect(newBests(before, [...before, { time_ms: 9_990, penalty: 'none' }], {}).map((h) => h.key)).toEqual(['single']);
 	});
 });

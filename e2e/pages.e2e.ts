@@ -11,6 +11,7 @@ const pages: [string, string | RegExp][] = [
 	['/algs/oll', /OLL/],
 	['/algs/pll', /PLL/],
 	['/stats', /Stat/],
+	['/activity', 'Activity · plus2'],
 	['/settings', 'Settings · plus2']
 ];
 
@@ -39,6 +40,7 @@ test('the main navigation reaches every page', async ({ page }) => {
 		['OLL', /\/train\/oll$/],
 		['PLL', /\/train\/pll$/],
 		['Stats', /\/stats$/],
+		['Activity', /\/activity$/],
 		['Solve', /\/$/]
 	] as const) {
 		await nav.getByRole('link', { name, exact: true }).click();
