@@ -70,7 +70,6 @@
 			{/each}
 			{#if target && target >= domain.lo && target <= domain.hi}
 				<line class="target" x1={PAD.l} x2={PAD.l + iw} y1={y(target)} y2={y(target)} />
-				<text class="tick target-label" x={PAD.l + iw} y={y(target) - 6} text-anchor="end">Target {formatTime(target)}</text>
 			{/if}
 			<text class="tick" x={PAD.l} y={height - 6}>{dateFmt.format(t0)}</text>
 			<text class="tick" x={PAD.l + iw} y={height - 6} text-anchor="end">{dateFmt.format(t1)}</text>
@@ -79,6 +78,10 @@
 			{#each pts as p, i (p.day)}
 				<circle cx={x(p.day)} cy={y(p.mean)} r={hover === i ? 5 : 3.5} class="pt" class:on={hover === i} />
 			{/each}
+			{#if target && target >= domain.lo && target <= domain.hi}
+				<!-- drawn after the line, with a halo, so the data never covers it -->
+				<text class="tick target-label" x={PAD.l + iw} y={y(target) - 6} text-anchor="end">Target {formatTime(target)}</text>
+			{/if}
 			{#if h}
 				<line class="cross" x1={x(h.day)} x2={x(h.day)} y1={PAD.t} y2={PAD.t + ih} />
 			{/if}
@@ -118,6 +121,10 @@
 	}
 	.target-label {
 		fill: var(--ink);
+		stroke: var(--raised);
+		stroke-width: 4px;
+		stroke-linejoin: round;
+		paint-order: stroke;
 	}
 	.line {
 		fill: none;

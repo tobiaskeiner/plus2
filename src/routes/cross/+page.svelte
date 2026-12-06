@@ -351,7 +351,28 @@
 	}
 	@media (max-width: 1023px) {
 		.grid {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	@media (max-width: 639px) {
+		/* all seven choices stay in view instead of scrolling off the edge */
+		.colors {
+			display: grid;
+			grid-template-columns: repeat(3, 1fr);
+			width: 100%;
+		}
+		.colors button {
+			justify-content: center;
+		}
+		.colors button:last-child {
+			grid-column: 1 / -1;
+		}
+		.scr__tools .spacer {
+			display: none;
+		}
+		.scr__tools .btn {
+			flex: 1 1 auto;
+			justify-content: center;
 		}
 	}
 </style>

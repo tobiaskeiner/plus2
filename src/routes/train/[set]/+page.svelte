@@ -482,6 +482,36 @@
 							<span class="label">Last case</span>
 							<span class="mono time">{lastResult.untimed ? 'no timer' : lastResult.timeMs === null ? 'not solved' : formatTime(lastResult.timeMs)}</span>
 						</div>
+						<!-- the grade comes first: it is what the next step waits for, so it must not sit below the fold -->
+						{#if mode === 'learn' && (awaitingGrade || lastResult.graded)}
+							<div class="grade-block">
+								{#if awaitingGrade}
+									<p class="label grade-q">How did it go? Target {formatTime(target)} s</p>
+									<div class="grades">
+										{#each [1, 2, 3, 4] as const as g (g)}
+											<button class="btn btn--sm {g === lastResult.suggested ? 'btn--primary' : 'btn--secondary'}" onclick={() => grade(g)}>
+												{GRADE_LABEL[g]} <kbd>{g}</kbd>
+											</button>
+										{/each}
+									</div>
+									<button class="btn btn--secondary btn--sm wrong" onclick={markWrong}>Solved it wrong · DNF <kbd>D</kbd></button>
+									<p class="label">Space accepts the highlighted grade</p>
+								{:else if lastResult.graded}
+									<div class="graded">
+										<p class="label">
+											{lastResult.timeMs === null && lastResult.graded === 1 ? 'Marked wrong' : `Graded ${GRADE_LABEL[lastResult.graded]}`}, {dueText(cards.get(lastResult.c.id))}
+										</p>
+										<div class="segmented regrade" role="group" aria-label="Change grade">
+											{#each [1, 2, 3, 4] as const as g (g)}
+												<button aria-pressed={lastResult.graded === g} onclick={() => lastResult?.graded !== g && amend({ grade: g })}>
+													{GRADE_LABEL[g]} <kbd>{g}</kbd>
+												</button>
+											{/each}
+										</div>
+									</div>
+								{/if}
+							</div>
+						{/if}
 						<div class="last-scramble">
 							<p class="label">Scramble</p>
 							<p class="scramble scramble--sm">{lastResult.scramble}</p>
@@ -507,33 +537,6 @@
 									{/if}
 								</p>
 							</div>
-						{/if}
-						{#if mode === 'learn'}
-							{#if awaitingGrade}
-								<p class="label grade-q">How did it go? Target {formatTime(target)} s</p>
-								<div class="grades">
-									{#each [1, 2, 3, 4] as const as g (g)}
-										<button class="btn btn--sm {g === lastResult.suggested ? 'btn--primary' : 'btn--secondary'}" onclick={() => grade(g)}>
-											{GRADE_LABEL[g]} <kbd>{g}</kbd>
-										</button>
-									{/each}
-								</div>
-								<button class="btn btn--secondary btn--sm wrong" onclick={markWrong}>Solved it wrong · DNF <kbd>D</kbd></button>
-								<p class="label">Space accepts the highlighted grade</p>
-							{:else if lastResult.graded}
-								<div class="graded">
-									<p class="label">
-										{lastResult.timeMs === null && lastResult.graded === 1 ? 'Marked wrong' : `Graded ${GRADE_LABEL[lastResult.graded]}`}, {dueText(cards.get(lastResult.c.id))}
-									</p>
-									<div class="segmented regrade" role="group" aria-label="Change grade">
-										{#each [1, 2, 3, 4] as const as g (g)}
-											<button aria-pressed={lastResult.graded === g} onclick={() => lastResult?.graded !== g && amend({ grade: g })}>
-												{GRADE_LABEL[g]} <kbd>{g}</kbd>
-											</button>
-										{/each}
-									</div>
-								</div>
-							{/if}
 						{/if}
 						{#if canMarkWrong && !awaitingGrade}
 							<button class="btn btn--secondary btn--sm wrong" onclick={markWrong}>Solved it wrong · DNF <kbd>D</kbd></button>
@@ -768,8 +771,11 @@
 		margin: 2px 0 0;
 		font-size: 17px;
 	}
-	.grade-q {
-		margin-bottom: calc(-1 * var(--s-2));
+	.grade-block {
+		display: grid;
+		gap: var(--s-3);
+		padding-bottom: var(--s-4);
+		border-bottom: 1px solid var(--line);
 	}
 	.grades {
 		display: grid;

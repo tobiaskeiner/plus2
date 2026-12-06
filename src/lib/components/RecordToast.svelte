@@ -110,22 +110,23 @@
 		font-size: var(--t-label);
 		color: var(--p-ready);
 	}
-	/* on a phone the clock fills the middle: the toast rises from the bottom edge instead */
+	/* on a phone the clock fills the middle: the toast drops in from the top edge instead */
 	@media (max-width: 639px) {
+		/* drops in under the nav: at the bottom it would hide the last solve's +2 / DNF / Delete */
 		.slot {
 			position: fixed;
-			inset: auto var(--gut) calc(var(--s-4) + env(safe-area-inset-bottom)) var(--gut);
+			inset: calc(var(--nav) + var(--s-3)) var(--gut) auto var(--gut);
 			z-index: 5;
 		}
 		.toast {
 			width: 100%;
-			animation-name: pop-up;
+			animation-name: pop-down;
 		}
 	}
-	@keyframes pop-up {
+	@keyframes pop-down {
 		from {
 			opacity: 0;
-			transform: translateY(10px);
+			transform: translateY(-10px);
 		}
 	}
 	@keyframes pop {
