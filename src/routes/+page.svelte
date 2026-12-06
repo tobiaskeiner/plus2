@@ -478,7 +478,7 @@
 	}
 	@media (max-width: 1023px) {
 		.solve {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 		.side {
 			position: static;
@@ -501,6 +501,22 @@
 		}
 		.scramble-card__tools {
 			flex-wrap: wrap;
+		}
+	}
+	/* short screens (small phones, phones on their side): keep the clock above the fold */
+	@media (max-width: 639px) and (max-height: 740px), (max-height: 500px) {
+		.scramble-card {
+			padding: var(--s-4);
+		}
+		.scramble-card__body {
+			gap: var(--s-3);
+		}
+		.net :global(svg) {
+			width: 132px;
+			height: auto;
+		}
+		.timer-zone {
+			min-height: 220px;
 		}
 	}
 </style>

@@ -48,6 +48,12 @@
 	const span = $derived(narrow ? 26 : 53);
 	const grid = $derived(yearGrid(days, now, filter, span));
 	const spanName = $derived(narrow ? 'six months' : 'year');
+	// when the grid is wider than the screen, show the newest weeks: today sits at the right edge
+	let yearScroll = $state<HTMLElement>();
+	$effect(() => {
+		void span;
+		if (yearScroll) yearScroll.scrollLeft = yearScroll.scrollWidth;
+	});
 	const streak = $derived(streaks(days, now));
 	const weeks = $derived(weekly(days, now, 12));
 	const thisWeek = $derived(weeks[weeks.length - 1]);
@@ -243,7 +249,7 @@
 				{/each}
 			</div>
 		</div>
-		<div class="year__scroll" style:--weeks={span}>
+		<div class="year__scroll" style:--weeks={span} bind:this={yearScroll}>
 			<div class="heat" role="img" aria-label="{plural(grid.count, 'activity', 'activities')} on {plural(grid.activeDays, 'day')} in the last {spanName}">
 				<div class="heat__months" aria-hidden="true">
 					{#each grid.months as m (m.day)}
@@ -454,8 +460,19 @@
 		min-width: 640px;
 	}
 	@media (max-width: 639px) {
+		/* 26 weeks of 8px days with 2px gaps fit a 360px phone */
 		.heat {
+			--cell: minmax(8px, 1fr);
 			min-width: 0;
+		}
+		.heat__months {
+			column-gap: 2px;
+		}
+		.heat__grid {
+			gap: 2px;
+		}
+		.heat__days {
+			row-gap: 2px;
 		}
 	}
 	.heat__months {

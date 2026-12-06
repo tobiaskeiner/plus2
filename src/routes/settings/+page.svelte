@@ -201,13 +201,15 @@
 			</div>
 			<button class="btn btn--secondary" onclick={checkCamera} disabled={checking}>{checking ? 'Opening…' : 'Show camera'}</button>
 		</div>
-		<div class="row" hidden={!camera.device}>
-			<div>
-				<p class="name">Models run on</p>
-				<p class="muted desc">MIGraphX is the AMD GPU; cpu means the helper found no GPU and reads slower than the camera films.</p>
+		{#if camera.device}
+			<div class="row">
+				<div>
+					<p class="name">Models run on</p>
+					<p class="muted desc">MIGraphX is the AMD GPU; cpu means the helper found no GPU and reads slower than the camera films.</p>
+				</div>
+				<p class="mono">{camera.device}</p>
 			</div>
-			<p class="mono">{camera.device}</p>
-		</div>
+		{/if}
 		{#if camera.status === 'error' && camera.error}
 			<p class="note note--error" role="alert">{camera.error}</p>
 		{/if}
@@ -405,8 +407,10 @@
 		height: 44px;
 	}
 	.range .mono {
+		flex: none;
 		width: 64px;
 		text-align: right;
+		white-space: nowrap;
 	}
 	.row > .btn {
 		flex: none;
@@ -463,7 +467,9 @@
 			align-items: flex-start;
 		}
 		.range input {
-			width: 100%;
+			flex: 1;
+			min-width: 0;
+			width: auto;
 		}
 		.range {
 			width: 100%;

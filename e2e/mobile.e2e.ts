@@ -57,3 +57,13 @@ test('the menu opens on a phone and navigates', async ({ page }) => {
 	await expect(page).toHaveURL(/\/algs\/pll$/);
 	await expect(sheet).toBeHidden();
 });
+
+test('a long session name does not make the page wider than the phone', async ({ page, request }) => {
+	await request.post('/api/sessions', { data: { name: 'One handed practice with a very long session name' } });
+	for (const path of ['/', '/stats', '/cross', '/settings']) {
+		await open(page, path);
+		// a phone zooms out to fit a page that is too wide, which widens innerWidth too: compare with the screen
+		const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: screen.width }));
+		expect(scroll, path).toBeLessThanOrEqual(width);
+	}
+});

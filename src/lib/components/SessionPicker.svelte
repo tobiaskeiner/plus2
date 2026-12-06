@@ -103,6 +103,9 @@
 	}
 	.picker select {
 		flex: 1;
+		/* a select is as wide as its longest option: a long session name must not widen the page */
+		min-width: 0;
+		text-overflow: ellipsis;
 		margin-right: var(--s-1);
 	}
 	.dlg__title {
@@ -117,6 +120,15 @@
 	}
 	.spacer {
 		flex: 1;
+	}
+	/* too narrow for three buttons in a row: delete on its own line, then Cancel and Save side by side */
+	@media (max-width: 480px) {
+		.dlg__row .spacer {
+			flex-basis: 100%;
+		}
+		.dlg__row .btn {
+			flex: 1;
+		}
 	}
 	.danger {
 		color: var(--p-hold);
