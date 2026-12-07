@@ -48,7 +48,7 @@
 	let raf = 0;
 	let pressed = false; // a key/touch is currently down that belongs to us
 	let waitingRelease = false; // the press that stopped the timer must be released first
-	// the tap that stopped the timer must not also click whatever appears under the finger
+	// a tap that changes the phase must not also click whatever appears under the finger
 	let swallowClick = false;
 	let swallowTimer: ReturnType<typeof setTimeout> | null = null;
 	let inInspection = $state(false);
@@ -184,6 +184,13 @@
 		} else if ((phase === 'idle' || phase === 'stopped') && inspection) startInspection();
 	}
 
+	/** Drop the click that follows the current tap. The window's pointerup listener ends the guard. */
+	function guardClick() {
+		if (swallowTimer) clearTimeout(swallowTimer);
+		swallowTimer = null;
+		swallowClick = true;
+	}
+
 	function isTyping(e: Event) {
 		const t = e.target as HTMLElement | null;
 		if (!t) return false;
@@ -223,9 +230,7 @@
 			e.preventDefault();
 			// preventDefault on pointerdown does not cancel the click that follows the tap,
 			// and that click would land on the result buttons (e.g. DNF) rendered by the stop
-			if (swallowTimer) clearTimeout(swallowTimer);
-			swallowTimer = null;
-			swallowClick = true;
+			guardClick();
 			press(false);
 		};
 		const pup = () => {
@@ -275,8 +280,11 @@
 		(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
 		press(true);
 	}
-	function onPointerUp() {
+	function onPointerUp(e: PointerEvent) {
+		if ((e.target as HTMLElement).closest('button')) return; // a tap on Cancel is not a release of the pad
 		release(true);
+		// Cancel has just appeared, maybe right under this finger
+		if (phase === 'inspecting') guardClick();
 	}
 
 	const text = $derived.by(() => {
@@ -328,10 +336,15 @@
 			<span class="coarse">Touch and hold, then let go to start</span>
 		{/if}
 	</div>
+	{#if phase === 'inspecting'}
+		<!-- touch only: keyboards cancel with Escape -->
+		<button type="button" class="btn btn--secondary cancel" onclick={cancel}>Cancel inspection</button>
+	{/if}
 </div>
 
 <style>
 	.pad {
+		position: relative;
 		display: grid;
 		place-items: center;
 		align-content: center;
@@ -379,8 +392,17 @@
 		align-items: center;
 		gap: 6px;
 	}
-	.coarse {
+	.coarse,
+	.cancel {
 		display: none;
+	}
+	/* out of the flow, so the digits stay put when it comes and goes */
+	.cancel {
+		position: absolute;
+		bottom: 0;
+		left: 50%;
+		translate: -50% 0;
+		touch-action: manipulation;
 	}
 	@media (pointer: coarse) {
 		.fine {
@@ -388,6 +410,9 @@
 		}
 		.coarse {
 			display: inline;
+		}
+		.cancel {
+			display: inline-flex;
 		}
 	}
 </style>

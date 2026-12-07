@@ -48,6 +48,52 @@ test('the tap that stops the timer does not press the button under the finger', 
 	expect(solves.map((x: { penalty: string }) => x.penalty)).toEqual(['none', 'none']);
 });
 
+for (const path of ['/', '/cross']) {
+	test(`inspection can be cancelled by touch on ${path}`, async ({ page, request }) => {
+		await request.put('/api/settings', { data: { inspection: true } });
+		await open(page, path);
+		const cdp = await page.context().newCDPSession(page);
+		const pad = page.getByRole('timer');
+		const cancel = page.getByRole('button', { name: 'Cancel inspection' });
+		await expect(cancel).toBeHidden();
+		const digits = await page.locator('.digits').boundingBox();
+
+		await pad.tap();
+		await expect(pad).toHaveAttribute('data-phase', 'inspecting');
+		await expect(cancel).toBeVisible();
+		expect((await page.locator('.digits').boundingBox())!.y).toBe(digits!.y);
+		const at = await point(cancel);
+		await page.waitForTimeout(600);
+		await cancel.tap();
+		await expect(pad).toHaveAttribute('data-phase', 'idle');
+		await expect(cancel).toBeHidden();
+
+		// a tap where the button is about to appear starts inspection and does not cancel it
+		await page.touchscreen.tap(at.x, at.y);
+		await page.waitForTimeout(700);
+		await expect(pad).toHaveAttribute('data-phase', 'inspecting');
+
+		// holding the pad still starts the solve
+		await touchSolve(page, cdp);
+	});
+}
+
+test('cancelling inspection records no solve', async ({ page, request }) => {
+	await request.put('/api/settings', { data: { inspection: true } });
+	await page.clock.install();
+	await open(page, '/');
+	const pad = page.getByRole('timer');
+	await pad.tap();
+	await page.clock.runFor(1000);
+	await page.getByRole('button', { name: 'Cancel inspection' }).tap();
+	await expect(pad).toHaveAttribute('data-phase', 'idle');
+	// past the 17 seconds that would have been a DNF
+	await page.clock.runFor(18_000);
+	await expect(pad).toHaveAttribute('data-phase', 'idle');
+	const [s] = await (await request.get('/api/sessions')).json();
+	expect(await (await request.get(`/api/sessions/${s.id}/solves`)).json()).toHaveLength(0);
+});
+
 test('the menu opens on a phone and navigates', async ({ page }) => {
 	await open(page, '/');
 	await page.getByRole('button', { name: 'Menu' }).click();
