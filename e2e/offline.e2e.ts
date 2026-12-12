@@ -115,6 +115,16 @@ test.describe('no connection', () => {
 		await expect.poll(() => outbox(page)).toBe(0);
 	});
 
+	test('a subset scramble is made in the browser when the server has none', async ({ page }) => {
+		await open(page, '/');
+		const broken = await breakRoute(page, '**/api/scramble**', 'abort');
+		await page.getByLabel('Scramble type').selectOption('2gen-lu');
+		await expect(page.locator('.scramble')).toHaveText(/^[LU]['2]?( [LU]['2]?)+$/, { timeout: 20_000 });
+		await page.getByLabel('Scramble type').selectOption('lsll');
+		await expect(page.locator('.scramble')).not.toHaveText(/^[LU]['2]?( [LU]['2]?)+$/, { timeout: 20_000 });
+		broken.heal();
+	});
+
 	test('the app can be installed', async ({ page }) => {
 		await open(page, '/');
 		const href = await page.locator('link[rel="manifest"]').getAttribute('href');

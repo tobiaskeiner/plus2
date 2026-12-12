@@ -24,6 +24,25 @@ test.describe('solve timer', () => {
 		expect(saved.time_ms).toBeGreaterThan(0);
 	});
 
+	test('a subset scramble type is used, saved and kept after a reload', async ({ page, request }) => {
+		await open(page, '/');
+		const type = page.getByLabel('Scramble type');
+		await expect(type).toHaveValue('333');
+		await type.selectOption('2gen-ru');
+		const scramble = page.locator('.scramble');
+		await expect(scramble).toHaveText(/^[RU]['2]?( [RU]['2]?)+$/);
+		await expect.poll(async () => (await (await request.get('/api/settings')).json()).scrambleType).toBe('2gen-ru');
+		await spaceSolve(page);
+		await expect(page.locator('.list ol li')).toHaveCount(1);
+		await expect(scramble).toHaveText(/^[RU]['2]?( [RU]['2]?)+$/);
+		await page.waitForLoadState('networkidle');
+		await page.reload({ waitUntil: 'networkidle' });
+		await expect(type).toHaveValue('2gen-ru');
+		await expect(scramble).toHaveText(/^[RU]['2]?( [RU]['2]?)+$/);
+		await type.selectOption('half');
+		await expect(scramble).toHaveText(/^[URFDLB]2( [URFDLB]2)+$/);
+	});
+
 	test('the solve survives a reload', async ({ page }) => {
 		await open(page, '/');
 		await spaceSolve(page);

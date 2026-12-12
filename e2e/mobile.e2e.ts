@@ -113,3 +113,20 @@ test('a long session name does not make the page wider than the phone', async ({
 		expect(scroll, path).toBeLessThanOrEqual(width);
 	}
 });
+
+test('the scramble type can be picked by touch without starting the timer, and fits the phone', async ({ page }) => {
+	await open(page, '/');
+	const cdp = await page.context().newCDPSession(page);
+	const type = page.getByLabel('Scramble type');
+	const at = await point(type);
+	await touch(cdp, 'touchStart', at);
+	await page.waitForTimeout(400); // longer than the hold time
+	await touch(cdp, 'touchEnd', at);
+	await expect(page.getByRole('timer')).toHaveAttribute('data-phase', 'idle');
+	await type.selectOption('lsll');
+	await expect(type).toHaveValue('lsll');
+	await expect(page.getByRole('timer')).toHaveAttribute('data-phase', 'idle');
+	// 16px, or iOS zooms in when it is tapped; nothing wider than the screen
+	expect(await type.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

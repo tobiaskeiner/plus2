@@ -25,6 +25,7 @@ plus2 is a solve timer with sessions and statistics, plus trainers for F2L, OLL,
 ## Features
 
 - **Timer** – random-state 3x3 scrambles (Kociemba two-phase) with a cube preview, hold-to-start on keyboard and touch, and optional WCA inspection with +2 / DNF and spoken warnings at 8 and 12 seconds.
+- **Subset scrambles** – instead of random state, the timer can scramble with only some moves: 2-gen R U or L U, Roux M U, 3-gen F R U, R U L or R r U, the domino subgroup or half turns only, or set up last slot + last layer (random state with three pairs solved). Pick the type above the scramble.
 - **Statistics** – single, mo3, ao5, ao12, ao50 and ao100 (current and best), session mean, WCA-style trimming, +2 / DNF / notes per solve and a chart of singles, ao5 and ao12.
 - **OLL / PLL trainer** – all 57 OLL and 21 PLL cases with alternative algorithms. Case scrambles are random-state with random AUF, so they never give the algorithm away. They are precomputed with a long search, so they are short and the next case shows up instantly.
   - *Random* – a random case every time.
