@@ -417,6 +417,12 @@
 		font-size: var(--t-small);
 		max-width: 100%;
 	}
+	/* on touch screens (phones on their side too), smaller and iOS zooms in on focus */
+	@media (pointer: coarse) {
+		.scramble-type {
+			font-size: 16px;
+		}
+	}
 	.scramble-card__tools {
 		display: flex;
 		gap: var(--s-2);
@@ -533,9 +539,6 @@
 		}
 		.scramble-card__tools {
 			flex-wrap: wrap;
-		}
-		.scramble-type {
-			font-size: 16px; /* smaller, and iOS zooms in on focus */
 		}
 	}
 	/* short screens (small phones, phones on their side): keep the clock above the fold */
