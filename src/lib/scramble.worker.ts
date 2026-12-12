@@ -5,6 +5,7 @@
  * tables takes a second or more.
  */
 import { initSolver, randomScramble } from './cube/scramble';
+import { subsetScramble } from './cube/subsets';
 import type { LocalRequest, LocalResponse } from './local-scramble';
 
 self.onmessage = (e: MessageEvent<LocalRequest>) => {
@@ -15,7 +16,7 @@ self.onmessage = (e: MessageEvent<LocalRequest>) => {
 			initSolver();
 			return;
 		}
-		res = { id, result: randomScramble() };
+		res = { id, result: type === '333' ? randomScramble() : subsetScramble(type) };
 	} catch (err) {
 		res = { id, error: err instanceof Error ? err.message : String(err) };
 	}

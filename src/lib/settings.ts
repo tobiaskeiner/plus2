@@ -1,6 +1,7 @@
 import type { Face } from './cube/cube';
 import type { AlgSet } from './cube/algs';
 import { isSlot, type Slot } from './cube/f2l';
+import { SCRAMBLE_TYPE_IDS, type ScrambleType } from './cube/scramble-types';
 
 export interface Settings {
 	inspection: boolean;
@@ -9,6 +10,8 @@ export interface Settings {
 	timerDisplay: 'live' | 'seconds' | 'hidden';
 	theme: 'system' | 'light' | 'dark';
 	activeSession: number | null;
+	/** Solve page: random state, or a subset of the moves (src/lib/cube/subsets.ts) */
+	scrambleType: ScrambleType;
 	crossFace: Face | 'all';
 	f2lTargetMs: number;
 	ollTargetMs: number;
@@ -33,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	timerDisplay: 'live',
 	theme: 'system',
 	activeSession: null,
+	scrambleType: '333',
 	crossFace: 'U',
 	f2lTargetMs: 2000,
 	ollTargetMs: 2500,
@@ -52,7 +56,8 @@ const ONE_OF: Partial<Record<keyof Settings, readonly unknown[]>> = {
 	timerDisplay: ['live', 'seconds', 'hidden'],
 	theme: ['system', 'light', 'dark'],
 	crossFace: ['U', 'R', 'F', 'D', 'L', 'B', 'all'],
-	learnPool: ['all', 'selected']
+	learnPool: ['all', 'selected'],
+	scrambleType: SCRAMBLE_TYPE_IDS
 };
 const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 100) : []);
 
