@@ -49,7 +49,8 @@ test.describe('personal bests', () => {
 	test('the first solves of a new database celebrate nothing', async ({ page }) => {
 		await open(page, '/');
 		await spaceSolve(page);
-		await spaceSolve(page);
+		// slower than the first: a faster second single would be a record, and is meant to be
+		await spaceSolve(page, 400);
 		await expect(page.locator('.digits')).not.toHaveText('0.00');
 		await expect(page.getByRole('status').filter({ hasText: /best/ })).toHaveCount(0);
 	});
