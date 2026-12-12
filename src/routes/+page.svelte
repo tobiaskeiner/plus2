@@ -14,6 +14,7 @@
 	import { api, fetchScramble } from '#lib/api.ts';
 	import { persist, send, sent, amendWaiting, dropWaiting, waitingWrites } from '#lib/sync.svelte.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
+	import { SCRAMBLE_TYPES, type ScrambleType } from '#lib/cube/scramble-types.ts';
 	import { sessionStats, sessionBests, newBests, RECORD_KEYS, type Penalty, type RecordKey } from '#lib/stats.ts';
 	import type { PageProps } from './$types';
 
@@ -96,14 +97,21 @@
 	}
 
 	async function nextScramble() {
+		const type = settings.scrambleType;
 		loadingScramble = true;
 		try {
-			const r = await persist('scramble', () => fetchScramble());
+			const r = await persist('scramble', () => fetchScramble(type));
+			if (type !== settings.scrambleType) return; // switched meanwhile: that one's on its way
 			scramble = r.scramble;
 			cubeState = r.state;
 		} finally {
-			loadingScramble = false;
+			if (type === settings.scrambleType) loadingScramble = false;
 		}
+	}
+
+	function setScrambleType(type: ScrambleType) {
+		updateSettings({ scrambleType: type });
+		nextScramble();
 	}
 
 	// ---------- saving ----------
@@ -264,7 +272,19 @@
 	<section class="main-col" aria-labelledby="scramble-h">
 		<div class="scramble-card panel fade-when-timing" data-enter>
 			<div class="scramble-card__head">
-				<h1 id="scramble-h" class="label">Scramble</h1>
+				<div class="scramble-card__title">
+					<h1 id="scramble-h" class="label">Scramble</h1>
+					<select
+						class="input scramble-type"
+						aria-label="Scramble type"
+						value={settings.scrambleType}
+						onchange={(e) => setScrambleType(e.currentTarget.value as ScrambleType)}
+					>
+						{#each SCRAMBLE_TYPES as t (t.id)}
+							<option value={t.id}>{t.label}</option>
+						{/each}
+					</select>
+				</div>
 				<div class="scramble-card__tools">
 					<button
 						class="btn btn--secondary btn--sm cam"
@@ -385,6 +405,18 @@
 		font-family: var(--font-text);
 		letter-spacing: 0;
 	}
+	.scramble-card__title {
+		display: flex;
+		align-items: center;
+		gap: var(--s-3);
+		min-width: 0;
+	}
+	.scramble-type {
+		height: var(--btn-h-sm);
+		padding: 0 var(--s-2);
+		font-size: var(--t-small);
+		max-width: 100%;
+	}
 	.scramble-card__tools {
 		display: flex;
 		gap: var(--s-2);
@@ -501,6 +533,9 @@
 		}
 		.scramble-card__tools {
 			flex-wrap: wrap;
+		}
+		.scramble-type {
+			font-size: 16px; /* smaller, and iOS zooms in on focus */
 		}
 	}
 	/* short screens (small phones, phones on their side): keep the clock above the fold */

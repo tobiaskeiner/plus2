@@ -158,8 +158,19 @@ test.describe('scrambles', () => {
 		expect(r.scramble.length).toBeGreaterThan(0);
 	});
 
+	test('subset scrambles stay in their moves', async ({ request }) => {
+		const ru = await (await request.get('/api/scramble?type=2gen-ru')).json();
+		expect(ru.scramble).toMatch(/^[RU]['2]?( [RU]['2]?)+$/);
+		expect(ru.state).toHaveLength(54);
+		const half = await (await request.get('/api/scramble?type=half')).json();
+		expect(half.scramble).toMatch(/^[URFDLB]2( [URFDLB]2)+$/);
+		const lsll = await (await request.get('/api/scramble?type=lsll')).json();
+		expect(lsll.scramble.length).toBeGreaterThan(0);
+	});
+
 	test('bad scramble requests', async ({ request }) => {
 		expect((await request.get('/api/scramble?type=444')).status()).toBe(400);
+		expect((await request.get('/api/scramble?type=2gen-xy')).status()).toBe(400);
 		expect((await request.get('/api/scramble?type=pll')).status()).toBe(400);
 		expect((await request.get('/api/scramble?type=pll&case=nope')).status()).toBe(404);
 		expect((await request.get('/api/scramble?type=oll&case=ua')).status()).toBe(404);

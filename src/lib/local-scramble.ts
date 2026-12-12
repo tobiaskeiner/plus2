@@ -1,14 +1,15 @@
 import type { ScrambleResult } from './api';
+import type { ScrambleType } from './cube/scramble-types';
 
 /**
- * 3x3 scrambles made in this browser, for when the server can't be reached: the same
+ * 3x3 scrambles (random state or a subset) made in this browser, for when the server can't be reached: the same
  * random-state generator the server uses, run in a worker (src/lib/scramble.worker.ts).
  * The worker starts on the first call and stays for the page's lifetime.
  */
 
 export interface LocalRequest {
 	id: number;
-	type: '333' | 'warm';
+	type: ScrambleType | 'warm';
 }
 export type LocalResponse = { id: number; result: ScrambleResult } | { id: number; error: string };
 
@@ -40,11 +41,11 @@ export function warmLocalScrambles() {
 	get().postMessage({ id: 0, type: 'warm' } satisfies LocalRequest);
 }
 
-export function localScramble(): Promise<ScrambleResult> {
+export function localScramble(type: ScrambleType = '333'): Promise<ScrambleResult> {
 	if (typeof Worker === 'undefined') return Promise.reject(new Error('no workers here'));
 	const id = ++seq;
 	return new Promise((resolve, reject) => {
 		waiting.set(id, { resolve, reject });
-		get().postMessage({ id, type: '333' } satisfies LocalRequest);
+		get().postMessage({ id, type } satisfies LocalRequest);
 	});
 }
