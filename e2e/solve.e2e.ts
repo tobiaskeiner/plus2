@@ -245,3 +245,15 @@ test.describe('sessions', () => {
 		await expect(page.getByRole('dialog').getByRole('button', { name: 'Delete session' })).toBeDisabled();
 	});
 });
+
+test('a long session lists the newest 50 solves and shows older ones on request', async ({ page, request }) => {
+	const { id } = (await (await request.get('/api/sessions')).json())[0];
+	for (let i = 0; i < 55; i++) await request.post(`/api/sessions/${id}/solves`, { data: { time_ms: 10_000 + i * 10, created_at: 1_700_000_000_000 + i } });
+	await page.goto('/', { waitUntil: 'networkidle' });
+	const rows = page.locator('.list ol li');
+	await expect(rows).toHaveCount(50);
+	await expect(rows.first()).toContainText('55');
+	await page.getByRole('button', { name: /Show 5 more/ }).click();
+	await expect(rows).toHaveCount(55);
+	await expect(page.getByRole('button', { name: /more/ })).toHaveCount(0);
+});

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addDays, byDay, dayStart, milestone, streaks, thirds, weekStart, weekly, yearGrid, type ActivityEvent } from './activity';
+import { addDays, byDay, dayStart, lastWeekSoFar, milestone, streaks, thirds, weekStart, weekly, yearGrid, type ActivityEvent } from './activity';
 
 // Wed 2 Dec 2026, mid-afternoon local time
 const NOW = new Date(2026, 11, 2, 15, 0).getTime();
@@ -91,5 +91,17 @@ describe('milestones', () => {
 	it('thirds of a set', () => {
 		expect(thirds(21)).toEqual([7, 14, 21]);
 		expect(thirds(57)).toEqual([19, 38, 57]);
+	});
+});
+
+describe('lastWeekSoFar', () => {
+	it('counts last week only up to the same weekday', () => {
+		const wed = addDays(weekStart(new Date(2026, 11, 16, 15).getTime()), 2) + 15 * 3600_000;
+		const lastMon = addDays(weekStart(wed), -7) + 3600_000;
+		const lastWed = addDays(weekStart(wed), -5) + 3600_000;
+		const lastThu = addDays(weekStart(wed), -4) + 3600_000;
+		const ev: ActivityEvent[] = [lastMon, lastWed, lastThu, lastThu].map((t) => ({ t, kind: 'solve', ms: 1000 }));
+		expect(lastWeekSoFar(byDay(ev), wed)).toBe(2);
+		expect(lastWeekSoFar(byDay(ev), addDays(weekStart(wed), 6) + 3600_000)).toBe(4);
 	});
 });

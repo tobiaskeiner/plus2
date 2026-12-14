@@ -177,6 +177,15 @@ export function weekly(days: Map<number, DayTotals>, today: number, n = 12): Wee
 	return out;
 }
 
+/** Everything done last week up to and including today's weekday, so a week in progress is compared fairly. */
+export function lastWeekSoFar(days: Map<number, DayTotals>, today: number): number {
+	const start = addDays(weekStart(today), -7);
+	const upto = (new Date(today).getDay() + 6) % 7; // Monday 0
+	let n = 0;
+	for (let i = 0; i <= upto; i++) n += total(days.get(addDays(start, i)));
+	return n;
+}
+
 // ---------- milestones ----------
 
 export interface Ladder {
