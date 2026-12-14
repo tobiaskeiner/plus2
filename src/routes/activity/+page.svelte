@@ -13,7 +13,8 @@
 		weekStart,
 		type ActivityEvent,
 		type ActivityKind,
-		type Milestone
+		type Milestone,
+		lastWeekSoFar
 	} from '#lib/activity.ts';
 	import { effective, sessionBests, formatTime, RECORD_KEYS, RECORD_LABEL, type Best, type RecordKey } from '#lib/stats.ts';
 	import type { PageProps } from './$types';
@@ -57,9 +58,11 @@
 	const streak = $derived(streaks(days, now));
 	const weeks = $derived(weekly(days, now, 12));
 	const thisWeek = $derived(weeks[weeks.length - 1]);
-	const lastWeek = $derived(weeks[weeks.length - 2]);
 	const weekCount = (w: (typeof weeks)[number]) => total(w);
-	const weekDelta = $derived(weekCount(thisWeek) - weekCount(lastWeek));
+	// a week in progress is compared with last week up to the same weekday, not all of it
+	const lastWeekToDate = $derived(lastWeekSoFar(days, now));
+	const weekDelta = $derived(weekCount(thisWeek) - lastWeekToDate);
+	const sameDay = $derived(new Date(now).toLocaleDateString('en', { weekday: 'long' }));
 
 	const monthStart = $derived.by(() => {
 		const d = new Date(now);
@@ -214,13 +217,13 @@
 				<span class="unit">{weekCount(thisWeek) === 1 ? 'activity' : 'activities'}</span>
 			</dd>
 			<p class="sub">
-				{#if weekCount(lastWeek) === 0 && weekCount(thisWeek) === 0}
-					Nothing last week either
+				{#if lastWeekToDate === 0 && weekCount(thisWeek) === 0}
+					Nothing by this point last week either
 				{:else if weekDelta === 0}
-					Same as last week
+					Same as last week by {sameDay}
 				{:else}
 					<span class="delta" data-up={weekDelta > 0 || undefined}>{weekDelta > 0 ? '+' : '−'}{Math.abs(weekDelta).toLocaleString('en')}</span>
-					on last week
+					on last week by {sameDay}
 				{/if}
 			</p>
 		</div>

@@ -9,7 +9,12 @@
 
 	const ao5 = $derived(rolling(solves.map(effective), 5));
 	const best = $derived(Math.min(...solves.map(effective)));
+	// a long session would render thousands of rows (and on a phone, where the list doesn't scroll on its own, a page
+	// as tall as the session): show the newest ones and more on request
+	const PAGE = 50;
+	let shown = $state(PAGE);
 	const rows = $derived(solves.map((s, i) => ({ s, i, ao5: ao5[i] })).reverse());
+	const visible = $derived(rows.slice(0, shown));
 </script>
 
 <div class="panel list">
@@ -20,7 +25,7 @@
 		<p class="empty muted">No solves in this session yet. Hold space to start your first one.</p>
 	{:else}
 		<ol reversed>
-			{#each rows as r (r.s.id)}
+			{#each visible as r (r.s.id)}
 				<li>
 					<button onclick={() => onopen(r.i)} aria-label="Solve {r.i + 1}: {formatSolve(r.s)}">
 						<span class="idx label tabular">{r.i + 1}</span>
@@ -30,6 +35,11 @@
 				</li>
 			{/each}
 		</ol>
+		{#if rows.length > shown}
+			<button class="more" onclick={() => (shown += PAGE)}>
+				Show {Math.min(PAGE, rows.length - shown)} more <span class="muted">· {rows.length - shown} older</span>
+			</button>
+		{/if}
 	{/if}
 </div>
 
@@ -92,6 +102,27 @@
 	.pb {
 		color: var(--action);
 		font-weight: 600;
+	}
+	.more {
+		flex: none;
+		min-height: 44px;
+		border: 0;
+		border-top: 1px solid var(--line);
+		background: transparent;
+		color: var(--ink);
+		font: inherit;
+		font-size: 14px;
+		cursor: pointer;
+		transition: background-color var(--m-out) var(--ease);
+	}
+	@media (hover: hover) {
+		.more:hover {
+			background: color-mix(in oklab, var(--ink) 5%, transparent);
+			transition-duration: var(--m-in);
+		}
+	}
+	.more:active {
+		background: color-mix(in oklab, var(--ink) 9%, transparent);
 	}
 	.empty {
 		padding: var(--s-5) var(--s-4);
