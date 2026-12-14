@@ -413,6 +413,13 @@ kbd {
 	background: var(--raised);
 }
 
+/* a key on a button means nothing on a touch screen with no keyboard */
+@media (pointer: coarse) and (hover: none) {
+	.btn kbd {
+		display: none;
+	}
+}
+
 /* ---------- forms ---------- */
 .field {
 	display: grid;

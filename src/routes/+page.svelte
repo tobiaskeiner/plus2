@@ -15,7 +15,7 @@
 	import { persist, send, sent, amendWaiting, dropWaiting, waitingWrites } from '#lib/sync.svelte.ts';
 	import { settings, updateSettings } from '#lib/state.svelte.ts';
 	import { SCRAMBLE_TYPES, type ScrambleType } from '#lib/cube/scramble-types.ts';
-	import { sessionStats, sessionBests, newBests, RECORD_KEYS, type Penalty, type RecordKey } from '#lib/stats.ts';
+	import { sessionStats, sessionBests, newBests, formatSolve, RECORD_KEYS, type Penalty, type RecordKey } from '#lib/stats.ts';
 	import type { PageProps } from './$types';
 
 	interface Solve {
@@ -119,6 +119,8 @@
 	// server has it (src/lib/sync.svelte.ts); then it gets the server's id. Changes made before
 	// that go into the waiting write, or are sent after it when it was already on its way.
 	const outboxId = (tempId: number) => `solve:${-tempId}`;
+	/** a solve's delete, by when it was done: the same before and after the server gave it an id */
+	const deleteId = (createdAt: number) => `delete:${createdAt}`;
 	const solvesUrl = (sessionId: number) => `/api/sessions/${sessionId}/solves`;
 	/** temporary id → the server's, for code that held on to the temporary one */
 	const savedIds = new Map<number, number>();
@@ -136,7 +138,7 @@
 			settling.delete(tempId);
 			savedIds.set(tempId, saved.id);
 			if (removedUnsaved.delete(tempId)) {
-				send('solve', 'DELETE', `/api/solves/${saved.id}`);
+				send('solve', 'DELETE', `/api/solves/${saved.id}`, undefined, { id: deleteId(-tempId) });
 				return;
 			}
 			const local = solves.find((s) => s.id === tempId);
@@ -203,6 +205,7 @@
 			analysis: null
 		};
 		solves = [...solves, temp];
+		offerUndo(null);
 		celebrate(created_at);
 		if (filming) reading = { id: temp.id, pending: true, error: '' };
 		nextScramble();
@@ -241,17 +244,83 @@
 		saveFields(s.id, { penalty: p });
 	}
 
+	/** The last deleted solve, for a few seconds: Undo puts it back */
+	let deleted = $state<Solve | null>(null);
+	let deletedTimer: ReturnType<typeof setTimeout> | undefined;
+	function offerUndo(s: Solve | null) {
+		clearTimeout(deletedTimer);
+		deleted = s;
+		if (s) deletedTimer = setTimeout(() => (deleted = null), 10_000);
+	}
+
 	function remove(s: Solve) {
 		solves = solves.filter((x) => x.id !== s.id);
 		detail = null;
+		offerUndo(s);
 		if (s.id < 0) {
 			// still waiting: taken back; already on its way: deleted once it's there
 			dropWaiting(outboxId(s.id));
 			removedUnsaved.add(s.id);
 			return;
 		}
-		send('solve', 'DELETE', `/api/solves/${s.id}`);
+		send('solve', 'DELETE', `/api/solves/${s.id}`, undefined, { id: deleteId(s.created_at) });
 	}
+
+	/** Put the last deleted solve back, as it was (one the server had comes back with a new id). */
+	function undoDelete() {
+		const s = deleted;
+		offerUndo(null);
+		if (!s || s.session_id !== activeId || solves.some((x) => x.created_at === s.created_at)) return;
+		const body = { time_ms: s.time_ms, penalty: s.penalty, scramble: s.scramble, comment: s.comment, analysis: s.analysis, created_at: s.created_at };
+		const post = (id: number) => {
+			send<Solve>('solve', 'POST', solvesUrl(s.session_id), body, { id: outboxId(id) });
+			settling.delete(id); // follow this write, not the one taken back
+			settle(id);
+		};
+		if (s.id < 0 && removedUnsaved.delete(s.id)) {
+			// the server never had it, or gets it any moment with nothing deleted yet: send it (again; the server
+			// knows a solve sent twice by its time and when it was done)
+			solves = [...solves, s].sort((a, b) => a.created_at - b.created_at);
+			post(s.id);
+			return;
+		}
+		// deleted on the server, or about to be: sent again once that delete is through, never before it
+		const back: Solve = { ...s, id: -s.created_at };
+		solves = [...solves, back].sort((a, b) => a.created_at - b.created_at);
+		const gone = sent(deleteId(s.created_at)) ?? Promise.resolve();
+		gone.then(
+			() => post(back.id),
+			() => post(back.id)
+		);
+	}
+
+	// ---------- keyboard ----------
+	onMount(() => {
+		const key = (e: KeyboardEvent) => {
+			const t = e.target as HTMLElement;
+			if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
+			if (document.documentElement.dataset.timing === 'true' || document.querySelector('dialog[open]')) return;
+			if (e.repeat || e.altKey) return;
+			const k = e.key.toLowerCase();
+			if (k === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && deleted) {
+				e.preventDefault();
+				undoDelete();
+				return;
+			}
+			if (e.ctrlKey || e.metaKey) return;
+			if (k === 'n') nextScramble();
+			else if (k === 'z') undoDelete();
+			else if (!last) return;
+			else if (k === '2') setPenalty(last, '+2');
+			else if (k === 'd') setPenalty(last, 'dnf');
+			else if (e.key === 'Backspace' || e.key === 'Delete') {
+				e.preventDefault();
+				remove(last);
+			}
+		};
+		window.addEventListener('keydown', key);
+		return () => window.removeEventListener('keydown', key);
+	});
 
 	function saveComment(s: Solve, comment: string) {
 		solves = solves.map((x) => (x.id === s.id ? { ...x, comment } : x));
@@ -298,7 +367,7 @@
 					<button class="btn btn--secondary btn--sm" onclick={() => (showNet = !showNet)} aria-pressed={showNet}>
 						{showNet ? 'Hide preview' : 'Show preview'}
 					</button>
-					<button class="btn btn--secondary btn--sm" onclick={nextScramble} disabled={loadingScramble}>New scramble</button>
+					<button class="btn btn--secondary btn--sm" onclick={nextScramble} disabled={loadingScramble}>New scramble <kbd>N</kbd></button>
 				</div>
 			</div>
 			<div class="scramble-card__body">
@@ -322,10 +391,14 @@
 				{onphase}
 			/>
 			<div class="last-actions fade-when-timing" aria-label="Last solve">
-				{#if last}
-					<button class="btn btn--secondary btn--sm" aria-pressed={last.penalty === '+2'} onclick={() => setPenalty(last, '+2')}>+2</button>
-					<button class="btn btn--secondary btn--sm" aria-pressed={last.penalty === 'dnf'} onclick={() => setPenalty(last, 'dnf')}>DNF</button>
-					<button class="btn btn--secondary btn--sm" onclick={() => remove(last)}>Delete</button>
+				{#if deleted}
+					<button class="btn btn--secondary btn--sm" onclick={undoDelete}>
+						Undo delete · <span class="mono tabular">{formatSolve(deleted)}</span> <kbd>Z</kbd>
+					</button>
+				{:else if last}
+					<button class="btn btn--secondary btn--sm" aria-pressed={last.penalty === '+2'} onclick={() => setPenalty(last, '+2')}>+2 <kbd>2</kbd></button>
+					<button class="btn btn--secondary btn--sm" aria-pressed={last.penalty === 'dnf'} onclick={() => setPenalty(last, 'dnf')}>DNF <kbd>D</kbd></button>
+					<button class="btn btn--secondary btn--sm" onclick={() => remove(last)} aria-keyshortcuts="Backspace Delete">Delete <kbd aria-hidden="true">⌫</kbd></button>
 				{/if}
 			</div>
 		</div>

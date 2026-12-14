@@ -1,4 +1,4 @@
-import { test, expect, open, spaceSolve } from './fixtures';
+import { test, expect, open, spaceSolve, notice, breakRoute } from './fixtures';
 
 const solvesOf = async (request: import('@playwright/test').APIRequestContext) => {
 	const sessions = await (await request.get('/api/sessions')).json();
@@ -256,4 +256,80 @@ test('a long session lists the newest 50 solves and shows older ones on request'
 	await page.getByRole('button', { name: /Show 5 more/ }).click();
 	await expect(rows).toHaveCount(55);
 	await expect(page.getByRole('button', { name: /more/ })).toHaveCount(0);
+});
+
+test.describe('keyboard shortcuts', () => {
+	test('2, D and N change the last solve and the scramble', async ({ page, request }) => {
+		await open(page, '/');
+		await spaceSolve(page);
+		await expect.poll(async () => (await solvesOf(request)).length).toBe(1);
+		const actions = page.getByLabel('Last solve');
+		await page.keyboard.press('2');
+		await expect(actions.getByRole('button', { name: '+2' })).toHaveAttribute('aria-pressed', 'true');
+		await expect.poll(async () => (await solvesOf(request))[0].penalty).toBe('+2');
+		await page.keyboard.press('d');
+		await expect(actions.getByRole('button', { name: 'DNF' })).toHaveAttribute('aria-pressed', 'true');
+		await expect.poll(async () => (await solvesOf(request))[0].penalty).toBe('dnf');
+		await page.keyboard.press('d');
+		await expect.poll(async () => (await solvesOf(request))[0].penalty).toBe('none');
+
+		const scramble = await page.locator('.scramble').textContent();
+		await page.keyboard.press('n');
+		await expect(page.locator('.scramble')).not.toHaveText(scramble!);
+	});
+
+	test('shortcuts do nothing while typing in a field', async ({ page, request }) => {
+		await open(page, '/');
+		await spaceSolve(page);
+		await expect.poll(async () => (await solvesOf(request)).length).toBe(1);
+		await page.getByRole('button', { name: /Solve 1:/ }).click();
+		await page.getByRole('dialog').getByRole('textbox').fill('d2');
+		await page.keyboard.press('Backspace');
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toBeHidden();
+		await expect(page.locator('.list ol li')).toHaveCount(1);
+		expect((await solvesOf(request))[0].penalty).toBe('none');
+	});
+
+	test('Backspace deletes the last solve and Z puts it back with its penalty and note', async ({ page, request }) => {
+		await open(page, '/');
+		await spaceSolve(page);
+		await spaceSolve(page);
+		await expect.poll(async () => (await solvesOf(request)).length).toBe(2);
+		await page.keyboard.press('2');
+		await expect.poll(async () => (await solvesOf(request))[1].penalty).toBe('+2');
+		const before = (await solvesOf(request))[1];
+
+		await page.keyboard.press('Backspace');
+		await expect(page.locator('.list ol li')).toHaveCount(1);
+		await expect(page.getByRole('button', { name: /Undo delete/ })).toBeVisible();
+		await expect.poll(async () => (await solvesOf(request)).length).toBe(1);
+
+		await page.keyboard.press('z');
+		await expect(page.locator('.list ol li')).toHaveCount(2);
+		await expect(page.getByRole('button', { name: /Undo delete/ })).toBeHidden();
+		await expect.poll(async () => (await solvesOf(request)).length).toBe(2);
+		const back = (await solvesOf(request))[1];
+		expect(back).toMatchObject({ time_ms: before.time_ms, penalty: '+2', scramble: before.scramble, created_at: before.created_at });
+		// the one put back is the last solve again
+		await page.keyboard.press('d');
+		await expect.poll(async () => (await solvesOf(request))[1].penalty).toBe('dnf');
+	});
+
+	test('a solve deleted and put back while offline is there once the server is back', async ({ page, request }) => {
+		await open(page, '/');
+		await spaceSolve(page);
+		await expect.poll(async () => (await solvesOf(request)).length).toBe(1);
+		const broken = await breakRoute(page, /\/api\/(sessions\/\d+\/)?solves/, 'abort');
+		await page.getByLabel('Last solve').getByRole('button', { name: 'Delete' }).click();
+		await expect(notice(page)).toBeVisible();
+		await page.getByRole('button', { name: /Undo delete/ }).click();
+		await expect(page.locator('.list ol li')).toHaveCount(1);
+		broken.heal();
+		await notice(page).getByRole('button', { name: 'Try again' }).click();
+		await expect(notice(page)).toBeHidden();
+		await expect.poll(async () => (await solvesOf(request)).length).toBe(1);
+		await page.reload({ waitUntil: 'networkidle' });
+		await expect(page.locator('.list ol li')).toHaveCount(1);
+	});
 });
