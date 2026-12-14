@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pill } from '#lib/motion.ts';
 	import { goto } from '$app/navigation';
 	import CaseDiagram from '#lib/components/CaseDiagram.svelte';
 	import MasteryBar from '#lib/components/MasteryBar.svelte';
@@ -131,12 +132,12 @@
 			</p>
 		</div>
 		<div class="head-tools">
-			<div class="segmented" role="group" aria-label="Mode">
+			<div use:pill class="segmented" role="group" aria-label="Mode">
 				{#each [['all', 'All modes'], ['random', 'Random'], ['learn', 'Learn'], ['selected', 'Selected']] as const as [k, l] (k)}
 					<button aria-pressed={modeF === k} onclick={() => (modeF = k)}>{l}</button>
 				{/each}
 			</div>
-			<div class="segmented" role="group" aria-label="Period">
+			<div use:pill class="segmented" role="group" aria-label="Period">
 				{#each [['all', 'All time'], ['30', '30 days'], ['7', '7 days']] as const as [k, l] (k)}
 					<button aria-pressed={period === k} onclick={() => (period = k)}>{l}</button>
 				{/each}

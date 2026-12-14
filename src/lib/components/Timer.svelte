@@ -319,7 +319,9 @@
 	aria-live="off"
 	aria-label="Timer. Hold space or touch and hold to start."
 >
-	<div class="digits tabular" aria-hidden="true">{text}</div>
+	<div class="digits tabular" aria-hidden="true">
+		{text}{#if holdMs >= 150}<span class="hold" style:--hold="{holdMs}ms"></span>{/if}
+	</div>
 	<span class="sr-only" aria-live="polite">{phase === 'stopped' ? `Time ${text}` : ''}</span>
 	<div class="hint fade-when-timing">
 		{#if !enabled}
@@ -365,6 +367,43 @@
 		letter-spacing: -0.04em;
 		color: var(--ink);
 		transition: color 90ms linear;
+	}
+	/* the time lands when the clock stops */
+	.pad[data-phase='stopped'] .digits {
+		animation: land 460ms var(--ease-enter);
+	}
+	@keyframes land {
+		from {
+			transform: scale(1.035);
+		}
+	}
+	/* while the key or finger is down, a line fills over the hold time: full and green means let go */
+	.digits {
+		position: relative;
+	}
+	.hold {
+		position: absolute;
+		left: 30%;
+		right: 30%;
+		bottom: -6px;
+		height: 3px;
+		border-radius: 2px;
+		background: currentColor;
+		opacity: 0;
+		transform: scaleX(0);
+		transition:
+			transform 160ms var(--ease),
+			opacity 160ms var(--ease);
+	}
+	.pad:is([data-phase='holding'], [data-phase='ready']) .hold {
+		opacity: 1;
+		transform: scaleX(1);
+		transition:
+			transform var(--hold) linear,
+			opacity 80ms linear;
+	}
+	.pad[data-phase='running'] .hold {
+		transition: none;
 	}
 	.lg .digits {
 		font-size: clamp(60px, 8vw, 120px);

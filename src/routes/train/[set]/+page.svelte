@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pill } from '#lib/motion.ts';
 	import { untrack, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import Timer, { type TimerResult } from '#lib/components/Timer.svelte';
@@ -328,7 +329,7 @@
 			</p>
 		</div>
 		<div class="head-tools">
-			<nav class="segmented" aria-label="Mode">
+			<nav use:pill class="segmented" aria-label="Mode">
 				<a href={setMode('random')} aria-current={mode === 'random' ? 'page' : undefined}>Random</a>
 				<a href={setMode('learn')} aria-current={mode === 'learn' ? 'page' : undefined}>Learn</a>
 				<a href={setMode('selected')} aria-current={mode === 'selected' ? 'page' : undefined}>Selected · {selected.length}</a>
@@ -439,7 +440,7 @@
 					<div class="progress panel" data-enter="3">
 						<div class="progress__head">
 							<p><span class="mono progress__n">{mastery.review}</span> <span class="muted">of {pool.length} known</span></p>
-							<div class="segmented pool" role="group" aria-label="Learn from">
+							<div use:pill class="segmented pool" role="group" aria-label="Learn from">
 								<button aria-pressed={settings.learnPool === 'all'} onclick={() => updateSettings({ learnPool: 'all' })}>All</button>
 								<button
 									aria-pressed={settings.learnPool === 'selected'}
@@ -501,7 +502,7 @@
 										<p class="label">
 											{lastResult.timeMs === null && lastResult.graded === 1 ? 'Marked wrong' : `Graded ${GRADE_LABEL[lastResult.graded]}`}, {dueText(cards.get(lastResult.c.id))}
 										</p>
-										<div class="segmented regrade" role="group" aria-label="Change grade">
+										<div use:pill class="segmented regrade" role="group" aria-label="Change grade">
 											{#each [1, 2, 3, 4] as const as g (g)}
 												<button aria-pressed={lastResult.graded === g} onclick={() => lastResult?.graded !== g && amend({ grade: g })}>
 													{GRADE_LABEL[g]} <kbd>{g}</kbd>

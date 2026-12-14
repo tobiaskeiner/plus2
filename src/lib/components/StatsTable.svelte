@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatTime, type sessionStats } from '#lib/stats.ts';
+	import RollingNumber from './RollingNumber.svelte';
 
 	let { stats }: { stats: ReturnType<typeof sessionStats> } = $props();
 </script>
@@ -17,15 +18,15 @@
 			{#each stats.lines as l (l.key)}
 				<tr>
 					<th scope="row">{l.label}</th>
-					<td class="mono tabular">{formatTime(l.current)}</td>
-					<td class="mono tabular best">{formatTime(l.best)}</td>
+					<td class="mono tabular"><RollingNumber value={formatTime(l.current)} /></td>
+					<td class="mono tabular best"><RollingNumber value={formatTime(l.best)} /></td>
 				</tr>
 			{/each}
 		</tbody>
 	</table>
 	<p class="foot label">
 		<span>{stats.count} solves{stats.dnfs ? ` · ${stats.dnfs} DNF` : ''}</span>
-		<span>Mean <span class="mono tabular">{formatTime(stats.mean)}</span></span>
+		<span>Mean <span class="mono tabular"><RollingNumber value={formatTime(stats.mean)} /></span></span>
 	</p>
 </div>
 

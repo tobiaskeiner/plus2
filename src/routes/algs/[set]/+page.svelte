@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pill } from '#lib/motion.ts';
 	import { untrack } from 'svelte';
 	import CaseDiagram from '#lib/components/CaseDiagram.svelte';
 	import { algsFor, casesFor, groupsFor, slotFor } from '#lib/cube/algs.ts';
@@ -73,13 +74,13 @@
 		</div>
 		<div class="head-tools">
 			{#if set === 'f2l'}
-				<div class="segmented" role="group" aria-label="Slot shown">
+				<div use:pill class="segmented" role="group" aria-label="Slot shown">
 					{#each SLOTS as sl (sl)}
 						<button aria-pressed={viewSlot === sl} onclick={() => (viewSlot = sl)} title="{SLOT_LABEL[sl]} slot">{sl}</button>
 					{/each}
 				</div>
 			{/if}
-			<div class="segmented" role="group" aria-label="Filter">
+			<div use:pill class="segmented" role="group" aria-label="Filter">
 				<button aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>All</button>
 				<button aria-pressed={filter === 'selected'} onclick={() => (filter = 'selected')}>Selected · {selected.size}</button>
 				{#if set === 'oll'}

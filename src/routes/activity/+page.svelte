@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pill } from '#lib/motion.ts';
 	import { onMount } from 'svelte';
 	import {
 		byDay,
@@ -246,7 +247,7 @@
 	<section class="panel year" aria-labelledby="year-h" data-enter="3">
 		<div class="year__head">
 			<h2 id="year-h" class="h3">The last {spanName}</h2>
-			<div class="segmented" role="group" aria-label="Show">
+			<div use:pill class="segmented" role="group" aria-label="Show">
 				{#each FILTERS as f (f.id)}
 					<button aria-pressed={filter === f.id} onclick={() => (filter = f.id)}>{f.label}</button>
 				{/each}
@@ -277,6 +278,7 @@
 									data-level={c.level}
 									data-today={c.day === dayStart(now) || undefined}
 									style:grid-column={w + 1}
+									style:--w={w}
 									style:grid-row={i + 1}
 									data-day={c.day}
 									title={describeDay(c.day)}
@@ -527,6 +529,16 @@
 	}
 	.cell[data-level='4'] {
 		background: var(--action);
+	}
+	/* on load the practised days fill in, week by week, left to right */
+	.heat__grid .cell:not([data-level='0']) {
+		animation: cell-in 380ms calc(120ms + var(--w) * 9ms) var(--ease-enter) backwards;
+	}
+	@keyframes cell-in {
+		from {
+			opacity: 0;
+			transform: scale(0.4);
+		}
 	}
 	.heat__grid .cell[data-today] {
 		outline: 1.5px solid var(--ink);

@@ -100,8 +100,8 @@
 					<circle class="single" cx={x(i)} cy={y(t)} r={dotR} class:clipped={t > domain.hi} />
 				{/if}
 			{/each}
-			<path d={path(ao12)} class="line" stroke="var(--viz-2)" />
-			<path d={path(ao5)} class="line" stroke="var(--viz-1)" />
+			<path d={path(ao12)} class="line" pathLength="1" stroke="var(--viz-2)" />
+			<path d={path(ao5)} class="line" pathLength="1" stroke="var(--viz-1)" />
 
 			{#if l5 >= 0}<text class="end" x={x(l5) + 8} y={y(ao5[l5]!)} dy="0.32em">ao5</text>{/if}
 			{#if l12 >= 0 && Math.abs(y(ao12[l12]!) - y(ao5[l5] ?? 0)) > 12}<text class="end" x={x(l12) + 8} y={y(ao12[l12]!)} dy="0.32em">ao12</text>{/if}
@@ -124,6 +124,16 @@
 </div>
 
 <style>
+	/* on load the lines draw themselves left to right, then the points appear; later changes just redraw */
+	.line {
+		stroke-dasharray: 1 2;
+		animation: draw 900ms 120ms var(--ease-enter) both;
+	}
+	@keyframes draw {
+		from {
+			stroke-dashoffset: 1;
+		}
+	}
 	.chart {
 		position: relative;
 		width: 100%;
@@ -172,6 +182,7 @@
 	}
 	.single {
 		fill: color-mix(in oklab, var(--ink) 34%, transparent);
+		animation: fade-in 500ms 500ms var(--ease) both;
 	}
 	.single.clipped {
 		fill: color-mix(in oklab, var(--ink) 18%, transparent);

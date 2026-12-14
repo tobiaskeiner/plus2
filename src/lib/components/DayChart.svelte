@@ -74,7 +74,7 @@
 			<text class="tick" x={PAD.l} y={height - 6}>{dateFmt.format(t0)}</text>
 			<text class="tick" x={PAD.l + iw} y={height - 6} text-anchor="end">{dateFmt.format(t1)}</text>
 
-			<path {d} class="line" />
+			<path {d} class="line" pathLength="1" />
 			{#each pts as p, i (p.day)}
 				<circle cx={x(p.day)} cy={y(p.mean)} r={hover === i ? 5 : 3.5} class="pt" class:on={hover === i} />
 			{/each}
@@ -100,6 +100,16 @@
 </div>
 
 <style>
+	/* on load the lines draw themselves left to right, then the points appear; later changes just redraw */
+	.line {
+		stroke-dasharray: 1 2;
+		animation: draw 900ms 120ms var(--ease-enter) both;
+	}
+	@keyframes draw {
+		from {
+			stroke-dashoffset: 1;
+		}
+	}
 	.chart {
 		position: relative;
 		width: 100%;
@@ -134,6 +144,7 @@
 		stroke-linecap: round;
 	}
 	.pt {
+		animation: fade-in 400ms 600ms var(--ease) both;
 		fill: var(--viz-1);
 		stroke: var(--raised);
 		stroke-width: 2;
