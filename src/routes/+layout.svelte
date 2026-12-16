@@ -3,6 +3,8 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import { onNavigate } from '$app/navigation';
+	import { reduced } from '#lib/motion.ts';
 	import { settings, initSettings, updateSettings } from '#lib/state.svelte.ts';
 	import SyncNotice from '#lib/components/SyncNotice.svelte';
 	import type { LayoutProps } from './$types';
@@ -38,6 +40,19 @@
 		return () => mq.removeEventListener('change', on);
 	});
 
+	// between pages: the old one fades out, the new one fades in under the header, and the bar under the
+	// current nav word travels to the new one (app.css, view transitions)
+	onNavigate((nav) => {
+		if (!document.startViewTransition || reduced()) return;
+		if (nav.from?.url.pathname === nav.to?.url.pathname) return;
+		return new Promise((resolve) => {
+			document.startViewTransition(async () => {
+				resolve();
+				await nav.complete;
+			});
+		});
+	});
+
 	function toggleTheme() {
 		updateSettings({ theme: dark ? 'light' : 'dark' });
 	}
@@ -71,7 +86,9 @@
 
 		<nav class="nav__links" aria-label="Main">
 			{#each links as l (l.href)}
-				<a href={l.href} aria-current={l.match(page.url.pathname) ? 'page' : undefined}>{l.label}</a>
+				<a href={l.href} aria-current={l.match(page.url.pathname) ? 'page' : undefined}>
+					{l.label}{#if l.match(page.url.pathname)}<span class="nav__bar" aria-hidden="true"></span>{/if}
+				</a>
 			{/each}
 		</nav>
 
@@ -113,6 +130,7 @@
 
 <style>
 	.nav {
+		view-transition-name: site-nav;
 		position: fixed;
 		inset: 0 0 auto 0;
 		z-index: 10;
@@ -182,9 +200,17 @@
 		color: var(--ink);
 	}
 	.nav__links a[aria-current='page']::after {
-		height: 2px;
+		display: none;
+	}
+	/* the current page's bar: an element of its own, so a page change can carry it to the next word */
+	.nav__bar {
+		position: absolute;
+		left: 0;
+		right: 0;
 		bottom: 3px;
-		transform: scaleX(1);
+		height: 2px;
+		background: currentColor;
+		view-transition-name: nav-bar;
 	}
 	.nav__tools {
 		display: flex;

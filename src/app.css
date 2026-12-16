@@ -64,6 +64,8 @@
 	--m-in: 150ms;
 	--m-out: 120ms;
 	--m-press: 90ms;
+	--m-slide: 240ms;
+	--ease-io: cubic-bezier(0.65, 0, 0.35, 1);
 
 	/* sticker colours */
 	--c-white: #f6f5f0;
@@ -349,6 +351,32 @@ p {
 	background: var(--ink);
 	color: var(--bg);
 }
+/* with script, one pill slides to the picked option (src/lib/motion.ts, pill) */
+.segmented[data-pill] {
+	position: relative;
+	isolation: isolate;
+}
+.segmented[data-pill]::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: -1;
+	width: var(--pill-w, 0);
+	height: var(--pill-h, 0);
+	border-radius: var(--r-btn);
+	background: var(--ink);
+	opacity: var(--pill-o, 0);
+	transform-origin: 0 0;
+	transform: translate(var(--pill-x, 0), var(--pill-y, 0)) scale(var(--pill-sx, 1), var(--pill-sy, 1));
+	transition: transform var(--m-slide) var(--ease);
+}
+.segmented[data-pill='jump']::before {
+	transition: none;
+}
+.segmented[data-pill] :is(a, button):is([aria-current='page'], [aria-pressed='true']) {
+	background: transparent;
+}
 
 /* ---------- surfaces ---------- */
 .panel {
@@ -599,6 +627,35 @@ html[data-timing='true'] .fade-when-timing {
 	animation-delay: 120ms;
 }
 
+/* ---------- page changes (src/routes/+layout.svelte, onNavigate) ---------- */
+/* the page crossfades; the header stands; the current page's bar travels to its new word */
+::view-transition-old(root) {
+	animation: vt-out 140ms var(--ease) both;
+}
+::view-transition-new(root) {
+	animation: vt-in 220ms 40ms var(--ease) both;
+}
+::view-transition-old(site-nav) {
+	display: none;
+}
+::view-transition-new(site-nav) {
+	animation: none;
+}
+::view-transition-group(nav-bar) {
+	animation-duration: 340ms;
+	animation-timing-function: var(--ease-io);
+}
+@keyframes vt-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes vt-in {
+	from {
+		opacity: 0;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
@@ -621,6 +678,14 @@ html[data-timing='true'] .fade-when-timing {
 }
 .dlg[open] {
 	animation: enter 200ms var(--ease) both;
+}
+.dlg[open]::backdrop {
+	animation: fade-in 200ms var(--ease) both;
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
 }
 
 /* while timing, no scrolling or text selection on touch screens */

@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
 	import { formatSolve, formatTime, rolling, effective, type Penalty } from '#lib/stats.ts';
+	import { reduced, rowIn, easeEnter } from '#lib/motion.ts';
 
 	interface Props {
-		solves: { id: number; time_ms: number; penalty: Penalty; comment?: string }[];
+		solves: { id: number; time_ms: number; penalty: Penalty; comment?: string; created_at?: number }[];
 		onopen: (index: number) => void;
 	}
 	let { solves, onopen }: Props = $props();
@@ -15,6 +17,10 @@
 	let shown = $state(PAGE);
 	const rows = $derived(solves.map((s, i) => ({ s, i, ao5: ao5[i] })).reverse());
 	const visible = $derived(rows.slice(0, shown));
+	// only a solve just done slides in: a session switch or "show more" just shows its rows
+	const fresh = (node: Element, { at }: { at?: number }) => (at !== undefined && Date.now() - at < 4000 ? rowIn(node) : { duration: 0 });
+	// rows are keyed by id, which changes once the server has a solve: that must not look like a new row
+	const key = (r: (typeof rows)[number]) => (r.s.created_at === undefined ? `id:${r.s.id}` : `${r.s.created_at}:${r.s.time_ms}`);
 </script>
 
 <div class="panel list">
@@ -25,8 +31,8 @@
 		<p class="empty muted">No solves in this session yet. Hold space to start your first one.</p>
 	{:else}
 		<ol reversed>
-			{#each visible as r (r.s.id)}
-				<li>
+			{#each visible as r (key(r))}
+				<li in:fresh={{ at: r.s.created_at }} animate:flip={{ duration: reduced() ? 0 : 320, easing: easeEnter }}>
 					<button onclick={() => onopen(r.i)} aria-label="Solve {r.i + 1}: {formatSolve(r.s)}">
 						<span class="idx label tabular">{r.i + 1}</span>
 						<span class="mono tabular t" class:pb={effective(r.s) === best && r.s.penalty !== 'dnf'}>{formatSolve(r.s)}</span>

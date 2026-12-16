@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pill } from '#lib/motion.ts';
 	import { settings, updateSettings, initSettings } from '#lib/state.svelte.ts';
 	import { COLOR_OF } from '#lib/cube/cross.ts';
 	import type { Face } from '#lib/cube/cube.ts';
@@ -168,7 +169,7 @@
 				<p class="name">While solving show</p>
 				<p class="muted desc">Some cubers solve calmer without a running clock.</p>
 			</div>
-			<div class="segmented" role="group" aria-label="While solving show">
+			<div use:pill class="segmented" role="group" aria-label="While solving show">
 				<button aria-pressed={settings.timerDisplay === 'live'} onclick={() => set({ timerDisplay: 'live' })}>Live time</button>
 				<button aria-pressed={settings.timerDisplay === 'seconds'} onclick={() => set({ timerDisplay: 'seconds' })}>Seconds</button>
 				<button aria-pressed={settings.timerDisplay === 'hidden'} onclick={() => set({ timerDisplay: 'hidden' })}>Nothing</button>
@@ -304,7 +305,7 @@
 		<h2 id="look-h">Appearance</h2>
 		<div class="row">
 			<p class="name">Theme</p>
-			<div class="segmented" role="group" aria-label="Theme">
+			<div use:pill class="segmented" role="group" aria-label="Theme">
 				<button aria-pressed={settings.theme === 'system'} onclick={() => set({ theme: 'system' })}>System</button>
 				<button aria-pressed={settings.theme === 'light'} onclick={() => set({ theme: 'light' })}>Light</button>
 				<button aria-pressed={settings.theme === 'dark'} onclick={() => set({ theme: 'dark' })}>Dark</button>
@@ -339,7 +340,7 @@
 					</p>
 				</div>
 				{#if picked.parsed.source === 'plus2'}
-					<div class="segmented" role="group" aria-label="How to import">
+					<div use:pill class="segmented" role="group" aria-label="How to import">
 						<button aria-pressed={mode === 'merge'} onclick={() => ((mode = 'merge'), (confirmReplace = false))}>Add to my data</button>
 						<button aria-pressed={mode === 'replace'} onclick={() => (mode = 'replace')}>Replace everything</button>
 					</div>

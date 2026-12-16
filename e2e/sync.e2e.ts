@@ -107,6 +107,8 @@ test.describe('server unreachable', () => {
 		await timer.getByRole('button', { name: 'Seconds' }).click();
 		await expect(notice(page)).toContainText('your settings');
 		await timer.getByRole('button', { name: 'Nothing' }).click();
+		// its save goes out a moment later (debounced): let it fail too, or it saves itself once the server is back
+		await expect.poll(() => broken.hits.length).toBe(2);
 		// one waiting entry, not two
 		await expect(notice(page)).toContainText('Waiting for the server: your settings.');
 		broken.heal();

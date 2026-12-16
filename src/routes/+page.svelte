@@ -9,6 +9,7 @@
 	import SessionPicker from '#lib/components/SessionPicker.svelte';
 	import StatsTable from '#lib/components/StatsTable.svelte';
 	import SolveList from '#lib/components/SolveList.svelte';
+	import RollingNumber from '#lib/components/RollingNumber.svelte';
 	import SolveDialog from '#lib/components/SolveDialog.svelte';
 	import RecordToast from '#lib/components/RecordToast.svelte';
 	import { api, fetchScramble } from '#lib/api.ts';
@@ -350,7 +351,7 @@
 			{#each stats.lines.slice(1, 4) as l (l.key)}
 				<div>
 					<dt class="label">{l.label}</dt>
-					<dd class="mono tabular">{l.current === null ? '–' : l.current === Infinity ? 'DNF' : (l.current / 1000).toFixed(2)}</dd>
+					<dd class="mono tabular"><RollingNumber value={l.current === null ? '–' : l.current === Infinity ? 'DNF' : (l.current / 1000).toFixed(2)} /></dd>
 				</div>
 			{/each}
 		</dl>

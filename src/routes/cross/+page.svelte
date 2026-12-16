@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pill } from '#lib/motion.ts';
 	import { untrack, onMount } from 'svelte';
 	import Timer, { type TimerResult } from '#lib/components/Timer.svelte';
 	import CubeNet from '#lib/components/CubeNet.svelte';
@@ -114,7 +115,7 @@
 			<h1>Cross trainer</h1>
 			<p class="muted">Plan and solve the cross, then compare with every optimal solution.</p>
 		</div>
-		<div class="segmented colors" role="group" aria-label="Cross colour">
+		<div use:pill class="segmented colors" role="group" aria-label="Cross colour">
 			{#each choices as c (c)}
 				<button aria-pressed={settings.crossFace === c} onclick={() => updateSettings({ crossFace: c })}>
 					{#if c === 'all'}
