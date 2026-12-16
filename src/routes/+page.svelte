@@ -227,9 +227,12 @@
 		}
 	}
 
+	const bestsOf = (list: Solve[]): Partial<Record<RecordKey, number>> =>
+		Object.fromEntries(Object.entries(sessionBests(list)).map(([k, v]) => [k, v.value]));
+
 	async function switchSession(id: number) {
 		// keep the session being left in the records, as it is now
-		bests[activeId] = Object.fromEntries(Object.entries(sessionBests(solves)).map(([k, v]) => [k, v.value]));
+		bests[activeId] = bestsOf(solves);
 		celebrate(null);
 		activeId = id;
 		updateSettings({ activeSession: id });
@@ -266,32 +269,41 @@
 		send('solve', 'DELETE', `/api/solves/${s.id}`, undefined, { id: deleteId(s.created_at) });
 	}
 
-	/** Put the last deleted solve back, as it was (one the server had comes back with a new id). */
+	/** Put the last deleted solve back in its session, as it was (one the server had comes back with a new id). */
 	function undoDelete() {
 		const s = deleted;
 		offerUndo(null);
-		if (!s || s.session_id !== activeId || solves.some((x) => x.created_at === s.created_at)) return;
+		if (!s || !sessions.some((x) => x.id === s.session_id)) return;
 		const body = { time_ms: s.time_ms, penalty: s.penalty, scramble: s.scramble, comment: s.comment, analysis: s.analysis, created_at: s.created_at };
-		const post = (id: number) => {
-			send<Solve>('solve', 'POST', solvesUrl(s.session_id), body, { id: outboxId(id) });
-			settling.delete(id); // follow this write, not the one taken back
-			settle(id);
+		/** in the list, when its session is the one shown */
+		const show = (back: Solve) => {
+			if (s.session_id !== activeId || solves.some((x) => x.created_at === s.created_at && x.time_ms === s.time_ms)) return;
+			solves = [...solves, back].sort((x, y) => x.created_at - y.created_at);
+		};
+		const post = (back: Solve) => {
+			show(back); // its session may have been opened while the delete was on its way
+			const saved = send<Solve>('solve', 'POST', solvesUrl(s.session_id), body, { id: outboxId(back.id) });
+			settling.delete(back.id); // follow this write, not the one taken back
+			settle(back.id);
+			saved.then(() => refreshBests(s.session_id));
 		};
 		if (s.id < 0 && removedUnsaved.delete(s.id)) {
 			// the server never had it, or gets it any moment with nothing deleted yet: send it (again; the server
 			// knows a solve sent twice by its time and when it was done)
-			solves = [...solves, s].sort((a, b) => a.created_at - b.created_at);
-			post(s.id);
+			post(s);
 			return;
 		}
 		// deleted on the server, or about to be: sent again once that delete is through, never before it
 		const back: Solve = { ...s, id: -s.created_at };
-		solves = [...solves, back].sort((a, b) => a.created_at - b.created_at);
-		const gone = sent(deleteId(s.created_at)) ?? Promise.resolve();
-		gone.then(
-			() => post(back.id),
-			() => post(back.id)
-		);
+		show(back);
+		(sent(deleteId(s.created_at)) ?? Promise.resolve()).then(() => post(back));
+	}
+
+	/** A session in the background got a solve back: its records, noted when it was left, may have changed. */
+	async function refreshBests(id: number) {
+		if (id === activeId) return; // read from `solves`
+		const list = await api.get<Solve[]>(solvesUrl(id)).catch(() => null);
+		if (list && id !== activeId) bests[id] = bestsOf(list);
 	}
 
 	// ---------- keyboard ----------

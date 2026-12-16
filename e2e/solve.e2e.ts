@@ -316,6 +316,31 @@ test.describe('keyboard shortcuts', () => {
 		await expect.poll(async () => (await solvesOf(request))[1].penalty).toBe('dnf');
 	});
 
+	test('undo after switching sessions puts the solve back in its own session', async ({ page, request }) => {
+		await open(page, '/');
+		await spaceSolve(page);
+		await expect.poll(async () => (await solvesOf(request)).length).toBe(1);
+		const [before] = await solvesOf(request);
+		const other = await (await request.post('/api/sessions', { data: { name: 'Other' } })).json();
+		await request.put('/api/settings', { data: { activeSession: before.session_id } }); // not the newest one
+		await page.reload({ waitUntil: 'networkidle' });
+		await expect(page.locator('.list ol li')).toHaveCount(1);
+		await page.keyboard.press('Backspace');
+		await expect.poll(async () => (await solvesOf(request)).length).toBe(0);
+
+		const session = page.getByRole('combobox', { name: 'Session' });
+		await session.selectOption(String(other.id));
+		await expect(session).toHaveValue(String(other.id));
+		await page.getByRole('button', { name: /Undo delete/ }).click();
+		await expect.poll(async () => (await solvesOf(request)).length).toBe(1);
+		expect((await solvesOf(request))[0]).toMatchObject({ time_ms: before.time_ms, created_at: before.created_at });
+		// not in the one shown, and there after switching back
+		await expect(page.locator('.list ol li')).toHaveCount(0);
+		expect(await (await request.get(`/api/sessions/${other.id}/solves`)).json()).toHaveLength(0);
+		await session.selectOption(String(before.session_id));
+		await expect(page.locator('.list ol li')).toHaveCount(1);
+	});
+
 	test('a solve deleted and put back while offline is there once the server is back', async ({ page, request }) => {
 		await open(page, '/');
 		await spaceSolve(page);
